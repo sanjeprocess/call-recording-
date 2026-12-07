@@ -24,10 +24,12 @@ RUN apt-get update \
 RUN npm rebuild @prisma/engines prisma
 COPY prisma.config.ts ./
 COPY prisma ./prisma
+# pg-boss schema + queues + app-role grants (self-contained script, run after migrate deploy).
+COPY --from=build /app/dist/scripts/bootstrapQueue.js ./dist/scripts/bootstrapQueue.js
 RUN groupadd -g 10001 callsync && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin callsync
 ENV HOME=/tmp NODE_ENV=production
 USER 10001:10001
-CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+CMD ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy && node dist/scripts/bootstrapQueue.js"]
 
 # ---------- runtime: production deps only, non-root ----------
 FROM ${NODE_IMAGE} AS runtime
@@ -35,6 +37,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
 # --legacy-peer-deps: don't auto-install @prisma/client's build-time peers (prisma CLI, typescript).
+# Runtime peers that ARE needed (e.g. @opentelemetry/api for pg-boss) are listed as direct deps.
 RUN npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund \
  && npm cache clean --force \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx

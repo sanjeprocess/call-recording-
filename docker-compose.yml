@@ -36,6 +36,9 @@ x-app-env: &app-env
   MIN_FREE_DISK_PERCENT: ${MIN_FREE_DISK_PERCENT:-10}
   TMP_CHUNK_MAX_AGE_HOURS: ${TMP_CHUNK_MAX_AGE_HOURS:-6}
   RETENTION_DAYS: ${RETENTION_DAYS:-90}
+  # Key id only (not secret). The key FILES are mounted into the api alone.
+  MASTER_KEYS_DIR: /run/secrets/keys
+  MASTER_KEY_ID: ${MASTER_KEY_ID:?MASTER_KEY_ID is required}
 
 services:
   postgres:
@@ -91,6 +94,8 @@ services:
       - ${DATA_ROOT:-/data}/recordings:/data/recordings
       # RS256 signing key: api only (worker never sees it). Host file 0600, owner uid 10001.
       - ${SECRETS_DIR:-/etc/call-sync}/jwt_private.pem:/run/secrets/jwt_private.pem:ro
+      # Master keys (<keyId>.key, 0600, owner uid 10001), read-only.
+      - ${SECRETS_DIR:-/etc/call-sync}/keys:/run/secrets/keys:ro
     networks: [frontend, backend]
     healthcheck:
       test:

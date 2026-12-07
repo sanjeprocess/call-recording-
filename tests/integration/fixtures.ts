@@ -8,7 +8,11 @@ import { hashPassword } from '../../src/shared/auth/passwords.js';
 import type { AppConfig } from '../../src/shared/config.js';
 import { createDb, type Db } from '../../src/shared/db.js';
 import { testTokens } from '../helpers/keys.js';
-import { silentLogger, testConfig } from '../helpers/testEnv.js';
+import type { Keyring } from '../../src/shared/crypto/keyring.js';
+import type { JobQueue } from '../../src/shared/queue.js';
+import type { DiskUsage } from '../../src/shared/storage/disk.js';
+import { FakeQueue } from '../helpers/fakeQueue.js';
+import { silentLogger, testConfig, testKeyring } from '../helpers/testEnv.js';
 import { APP_DB_URL } from './dbEnv.js';
 
 export const PASSWORD = 'correct-horse-battery-staple';
@@ -18,22 +22,36 @@ export function testDb(): Db {
   return createDb(APP_DB_URL);
 }
 
+export interface BuildOptions {
+  config?: Record<string, string>;
+  keyring?: Keyring;
+  queue?: JobQueue;
+  diskUsage?: (dir: string) => Promise<DiskUsage>;
+}
+
 export function buildApp(
   db: Db,
-  configOverrides: Record<string, string> = {},
+  opts: BuildOptions = {},
 ): {
   app: Express;
   config: AppConfig;
+  keyring: Keyring;
+  queue: JobQueue;
 } {
-  const config = testConfig({ DATA_DIR: os.tmpdir(), ...configOverrides });
+  const config = testConfig({ DATA_DIR: os.tmpdir(), ...opts.config });
+  const keyring = opts.keyring ?? testKeyring();
+  const queue = opts.queue ?? new FakeQueue();
   const app = createApp({
     config,
     logger: silentLogger(),
     db,
     tokens: testTokens(),
+    keyring,
+    queue,
+    ...(opts.diskUsage ? { diskUsage: opts.diskUsage } : {}),
     checks: { db: () => Promise.resolve(), storage: () => Promise.resolve() },
   });
-  return { app, config };
+  return { app, config, keyring, queue };
 }
 
 export async function createAgent(

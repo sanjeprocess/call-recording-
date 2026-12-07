@@ -23,8 +23,11 @@ export default async function globalSetup(): Promise<void> {
   await client.query('CREATE SCHEMA public');
   await client.end();
 
+  const env = { ...process.env, MIGRATE_DATABASE_URL: OWNER_DB_URL };
   execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], {
-    env: { ...process.env, MIGRATE_DATABASE_URL: OWNER_DB_URL },
+    env,
     stdio: 'pipe',
   });
+  // Same pg-boss install + grants as the production migrator (run via Node type stripping).
+  execFileSync(process.execPath, ['src/scripts/bootstrapQueue.ts'], { env, stdio: 'pipe' });
 }

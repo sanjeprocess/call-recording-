@@ -8,7 +8,8 @@ import { requestContext } from '../../src/api/middleware/requestContext.js';
 import { handle } from '../../src/api/validate.js';
 import type { Db } from '../../src/shared/db.js';
 import { testTokens } from '../helpers/keys.js';
-import { silentLogger, testConfig } from '../helpers/testEnv.js';
+import { FakeQueue } from '../helpers/fakeQueue.js';
+import { silentLogger, testConfig, testKeyring } from '../helpers/testEnv.js';
 
 function makeApp(checks?: { db?: () => Promise<void>; storage?: () => Promise<void> }) {
   return createApp({
@@ -16,6 +17,8 @@ function makeApp(checks?: { db?: () => Promise<void>; storage?: () => Promise<vo
     logger: silentLogger(),
     db: {} as Db, // routes under test never touch the DB
     tokens: testTokens(),
+    keyring: testKeyring(),
+    queue: new FakeQueue(),
     checks: {
       db: checks?.db ?? (() => Promise.resolve()),
       storage: checks?.storage ?? (() => Promise.resolve()),

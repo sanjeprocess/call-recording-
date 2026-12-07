@@ -29,7 +29,12 @@ export const Errors = {
   notFound: () => new AppError(404, 'NOT_FOUND', 'Not found'),
   conflict: (msg = 'Conflict') => new AppError(409, 'CONFLICT', msg),
   gone: () => new AppError(410, 'GONE', 'Recording expired'),
+  /** complete called before every chunk arrived; lists the missing indexes. */
+  chunksMissing: (missing: number[]) =>
+    new AppError(409, 'CHUNKS_MISSING', 'Upload is incomplete', { missing }),
   tooLarge: () => new AppError(413, 'PAYLOAD_TOO_LARGE', 'Request too large'),
+  unsupportedMediaType: () =>
+    new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported content type'),
   unprocessable: (msg = 'Unprocessable request') => new AppError(422, 'UNPROCESSABLE', msg),
   tooMany: () => new AppError(429, 'RATE_LIMITED', 'Too many requests'),
   insufficientStorage: () =>

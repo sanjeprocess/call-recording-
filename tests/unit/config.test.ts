@@ -7,6 +7,7 @@ const base = {
   DATA_DIR: '/data/recordings',
   PUBLIC_BASE_URL: 'https://calls.example.com',
   CORS_ORIGINS: 'https://calls.example.com',
+  MASTER_KEY_ID: 'k-2026-12',
 };
 
 describe('loadConfig', () => {
@@ -33,6 +34,14 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, CORS_ORIGINS: 'http://evil.example' })).toThrow(
       /CORS_ORIGINS/,
     );
+  });
+
+  it('requires a safe MASTER_KEY_ID and defaults the keys directory', () => {
+    expect(loadConfig(base).MASTER_KEYS_DIR).toBe('/run/secrets/keys');
+    const rest: Record<string, string> = { ...base };
+    delete rest.MASTER_KEY_ID;
+    expect(() => loadConfig(rest)).toThrow(/MASTER_KEY_ID/);
+    expect(() => loadConfig({ ...base, MASTER_KEY_ID: '../k' })).toThrow(/MASTER_KEY_ID/);
   });
 
   it('rejects a relative DATA_DIR', () => {

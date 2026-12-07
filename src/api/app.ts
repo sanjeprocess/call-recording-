@@ -12,6 +12,11 @@ import { requireBearer } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter, type HealthChecks } from './routes/health.js';
 import { AuthService } from './services/authService.js';
+import { UploadService } from './services/uploadService.js';
+import { recordingsRouter } from './routes/recordings.js';
+import type { Keyring } from '../shared/crypto/keyring.js';
+import type { JobQueue } from '../shared/queue.js';
+import { getDiskUsage, type DiskUsage } from '../shared/storage/disk.js';
 
 export interface AppDeps {
   config: AppConfig;
@@ -19,6 +24,10 @@ export interface AppDeps {
   checks: HealthChecks;
   db: Db;
   tokens: TokenService;
+  keyring: Keyring;
+  queue: JobQueue;
+  /** Injectable for tests (low-disk 507). */
+  diskUsage?: (dir: string) => Promise<DiskUsage>;
 }
 
 export function createApp(deps: AppDeps): Express {
@@ -58,6 +67,17 @@ export function createApp(deps: AppDeps): Express {
   const requireAuth = requireBearer(deps.db, deps.tokens);
   const authService = new AuthService(deps.db, deps.tokens);
   app.use(authRouter(authService, requireAuth));
+
+  const uploads = new UploadService({
+    db: deps.db,
+    keyring: deps.keyring,
+    queue: deps.queue,
+    dataDir: config.DATA_DIR,
+    minFreeDiskPercent: config.MIN_FREE_DISK_PERCENT,
+    retentionDays: config.RETENTION_DAYS,
+    diskUsage: deps.diskUsage ?? getDiskUsage,
+  });
+  app.use(recordingsRouter(uploads, requireAuth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

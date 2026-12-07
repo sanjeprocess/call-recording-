@@ -4,6 +4,8 @@ import { createDb } from '../shared/db.js';
 import { createLogger } from '../shared/logger.js';
 import { TokenService, loadPrivateKey } from '../shared/auth/jwt.js';
 import { assertDirWritable } from '../shared/storage/disk.js';
+import { loadKeyring } from '../shared/crypto/keyring.js';
+import { PgBossQueue, startBoss } from '../shared/queue.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.LOG_LEVEL, name: 'api' });
@@ -13,11 +15,20 @@ const tokens = new TokenService(
   config.PUBLIC_BASE_URL,
 );
 
+const { keyring, looseFiles } = loadKeyring(config.MASTER_KEYS_DIR, config.MASTER_KEY_ID);
+if (looseFiles.length > 0) {
+  logger.warn({ files: looseFiles }, 'master key files are readable by group/other; chmod 600');
+}
+logger.info({ keyIds: keyring.ids(), current: config.MASTER_KEY_ID }, 'master keys loaded');
+const boss = await startBoss(config.DATABASE_URL, logger);
+
 const app = createApp({
   config,
   logger,
   db,
   tokens,
+  keyring,
+  queue: new PgBossQueue(boss),
   checks: {
     db: async () => {
       await db.$queryRaw`SELECT 1`;
@@ -40,7 +51,11 @@ function shutdown(signal: string): void {
   logger.info({ signal }, 'shutting down');
   setTimeout(() => process.exit(1), 10_000).unref();
   server.close(() => {
-    void db.$disconnect().finally(() => process.exit(0));
+    void boss
+      .stop({ graceful: false, close: true })
+      .catch(() => undefined)
+      .then(() => db.$disconnect())
+      .finally(() => process.exit(0));
   });
 }
 process.on('SIGTERM', () => {

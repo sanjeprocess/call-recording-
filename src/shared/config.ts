@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { KEY_ID_RE } from './crypto/ids.js';
 
 const absolutePath = z
   .string()
@@ -33,6 +34,10 @@ const envSchema = z
     TMP_CHUNK_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(168).default(6),
     RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
     JWT_PRIVATE_KEY_FILE: absolutePath.default('/run/secrets/jwt_private.pem'),
+    /** Directory of <keyId>.key master key files (mounted read-only). */
+    MASTER_KEYS_DIR: absolutePath.default('/run/secrets/keys'),
+    /** Key used to wrap new data keys. */
+    MASTER_KEY_ID: z.string().regex(KEY_ID_RE, 'lowercase letters, digits and dashes only'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

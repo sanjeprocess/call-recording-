@@ -1,7 +1,16 @@
+import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import { Writable } from 'node:stream';
+import { Keyring } from '../../src/shared/crypto/keyring.js';
 import { loadConfig, type AppConfig } from '../../src/shared/config.js';
 import { createLogger, type Logger } from '../../src/shared/logger.js';
+
+export const TEST_KEY_ID = 'test-key-1';
+
+/** In-memory master keys, random per test run. */
+export function testKeyring(): Keyring {
+  return new Keyring({ [TEST_KEY_ID]: randomBytes(32), 'old-key-0': randomBytes(32) }, TEST_KEY_ID);
+}
 
 export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   return loadConfig({
@@ -11,6 +20,7 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
     DATA_DIR: os.tmpdir(),
     PUBLIC_BASE_URL: 'https://calls.example.test',
     CORS_ORIGINS: 'https://calls.example.test',
+    MASTER_KEY_ID: TEST_KEY_ID,
     ...overrides,
   });
 }
