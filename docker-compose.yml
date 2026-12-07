@@ -113,8 +113,21 @@ services:
     command: ['node', 'dist/worker/index.js']
     environment:
       <<: *app-env
+      WH24_AUTH_MODE: ${WH24_AUTH_MODE:?WH24_AUTH_MODE is required (apikey|oauth)}
+      WORKHUB24_API_BASE_URL: ${WORKHUB24_API_BASE_URL:?WORKHUB24_API_BASE_URL is required}
+      WORKHUB24_WORKFLOW_ID: ${WORKHUB24_WORKFLOW_ID:?WORKHUB24_WORKFLOW_ID is required}
+      WH24_ALERT_WORKFLOW_ID: ${WH24_ALERT_WORKFLOW_ID:?WH24_ALERT_WORKFLOW_ID is required}
+      WH24_CLIENT_ID: ${WH24_CLIENT_ID:-}
+      WH24_ATTACH_AUDIO: ${WH24_ATTACH_AUDIO:-false}
+      WH24_DEDUP_LOOKUP: ${WH24_DEDUP_LOOKUP:-false}
+      WH24_CONFIG_FILE: /run/config/workhub24.json
     volumes:
       - ${DATA_ROOT:-/data}/recordings:/data/recordings
+      # Field mapping / paths (not secret) and WorkHub24 credentials: worker only, read-only.
+      - ${SECRETS_DIR:-/etc/call-sync}/workhub24.json:/run/config/workhub24.json:ro
+      - ${SECRETS_DIR:-/etc/call-sync}/wh24:/run/secrets/wh24:ro
+      # Master keys are NOT mounted here. Only with WH24_ATTACH_AUDIO=true, add
+      # -f docker-compose.attachments.yml (the worker then decrypts audio as a stream).
     # egress: outbound HTTPS to WorkHub24 only; no inbound.
     networks: [backend, egress]
     healthcheck:

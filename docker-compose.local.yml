@@ -1,5 +1,7 @@
 # LOCAL SMOKE-TEST OVERRIDES ONLY (e.g. Docker Desktop). Never used in production.
 # Replaces host bind mounts with named volumes; certs come from CERTS_DIR (self-signed).
+# Adds a WorkHub24 mock (HTTPS, self-signed cert in CERTS_DIR/wh24-mock/) that only the
+# worker trusts, via NODE_EXTRA_CA_CERTS.
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <local.env> up -d --build
 services:
   postgres:
@@ -9,11 +11,26 @@ services:
     volumes:
       - recordings-local:/data/recordings
   worker:
+    environment:
+      NODE_EXTRA_CA_CERTS: /run/dev-ca/wh24-mock.pem
     volumes:
       - recordings-local:/data/recordings
+      - ${CERTS_DIR}/wh24-mock/fullchain.pem:/run/dev-ca/wh24-mock.pem:ro
   nginx:
     volumes:
       - nginx-logs-local:/var/log/nginx
+
+  wh24-mock:
+    image: node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+    command: ['node', '/mock/wh24-mock.mjs']
+    user: '10001:10001'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ./docker/dev/wh24-mock.mjs:/mock/wh24-mock.mjs:ro
+      - ${CERTS_DIR}/wh24-mock:/certs:ro
+    networks: [egress]
 
 volumes:
   pgdata-local: {}

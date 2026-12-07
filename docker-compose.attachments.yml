@@ -1,0 +1,9 @@
+# OPTIONAL: only when WH24_ATTACH_AUDIO=true.
+#   docker compose -f docker-compose.yml -f docker-compose.attachments.yml --env-file /etc/call-sync/.env up -d
+# Gives the worker read-only access to the master keys so it can stream decrypted audio
+# into the WorkHub24 attachment upload (never written to disk). Without this file the
+# worker never sees the keys.
+services:
+  worker:
+    volumes:
+      - ${SECRETS_DIR:-/etc/call-sync}/keys:/run/secrets/keys:ro

@@ -28,6 +28,8 @@ export async function startBoss(
     migrate: false,
     createSchema: false,
     supervise: opts.supervise ?? false,
+    // REINDEX needs table ownership; the app role only has DML.
+    reindex: false,
     schedule: false,
     max: opts.max ?? 4,
   });
