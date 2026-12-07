@@ -1,0 +1,42 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+        env:
+          POSTGRES_USER: callsync_owner
+          POSTGRES_PASSWORD: test_owner_pw_not_secret
+          POSTGRES_DB: callsync_test
+        ports: ['127.0.0.1:54329:5432']
+        options: >-
+          --health-cmd "pg_isready -U callsync_owner -d callsync_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Dependency audit (fails on high/critical)
+        run: npm audit --audit-level=high
+      - name: Create app DB role (mirrors docker/postgres/init)
+        env:
+          PGPASSWORD: test_owner_pw_not_secret
+        run: |
+          sudo apt-get install -y -q postgresql-client >/dev/null
+          POSTGRES_USER=callsync_owner POSTGRES_DB=callsync_test APP_DB_PASSWORD=test_app_pw_not_secret \
+            PGHOST=127.0.0.1 PGPORT=54329 bash docker/postgres/init/01-app-role.sh
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

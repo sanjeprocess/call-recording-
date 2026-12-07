@@ -1,0 +1,187 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  AGENT
+  SUPERVISOR
+  ADMIN
+}
+
+enum DeviceKind {
+  MOBILE
+  WEB
+}
+
+enum DeviceStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  REVOKED
+}
+
+enum RecordingStatus {
+  INIT
+  UPLOADED
+  SENT_TO_WH24
+  DONE
+  WH24_FAILED
+}
+
+enum CallDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum AuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGIN_LOCKED
+  LOGOUT
+  REFRESH_REUSE_DETECTED
+  DEVICE_REGISTERED
+  DEVICE_APPROVED
+  DEVICE_REVOKED
+  RECORDING_UPLOADED
+  RECORDING_ABORTED
+  RECORDING_VIEWED
+  RECORDING_PLAYED
+  RECORDING_RETRY
+  RECORDING_DELETED_RETENTION
+  WH24_FAILED
+  MASTER_KEY_ROTATED
+}
+
+model Agent {
+  id               String    @id @default(uuid()) @db.Uuid
+  email            String    @unique
+  passwordHash     String
+  displayName      String
+  role             Role      @default(AGENT)
+  isActive         Boolean   @default(true)
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime? @db.Timestamptz(3)
+  supervisorId     String?   @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  supervisor Agent?      @relation("Supervision", fields: [supervisorId], references: [id], onDelete: SetNull)
+  reports    Agent[]     @relation("Supervision")
+  devices    Device[]
+  recordings Recording[]
+
+  @@index([supervisorId])
+  @@map("agents")
+}
+
+model Device {
+  id           String       @id @default(uuid()) @db.Uuid
+  agentId      String       @db.Uuid
+  deviceId     String
+  model        String
+  kind         DeviceKind   @default(MOBILE)
+  status       DeviceStatus @default(PENDING_APPROVAL)
+  lastSeenAt   DateTime?    @db.Timestamptz(3)
+  approvedById String?      @db.Uuid
+  approvedAt   DateTime?    @db.Timestamptz(3)
+  revokedAt    DateTime?    @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+
+  agent         Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+  recordings    Recording[]
+
+  @@unique([agentId, deviceId])
+  @@index([status])
+  @@map("devices")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  familyId     String    @db.Uuid
+  tokenHash    String    @unique
+  deviceId     String    @db.Uuid
+  expiresAt    DateTime  @db.Timestamptz(3)
+  revokedAt    DateTime? @db.Timestamptz(3)
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([deviceId])
+  @@map("refresh_tokens")
+}
+
+model Recording {
+  id              String          @id @db.Uuid
+  agentId         String          @db.Uuid
+  deviceId        String          @db.Uuid
+  mimeType        String
+  fileSize        Int
+  sha256          String          @db.Char(64)
+  totalChunks     Int
+  filePath        String?
+  keyId           String?
+  wrappedDataKey  Bytes?
+  iv              Bytes?
+  authTag         Bytes?
+  phoneNumber     String?
+  direction       CallDirection?
+  startTime       DateTime?       @db.Timestamptz(3)
+  durationSec     Int?
+  contactName     String?
+  consentNotified Boolean?
+  status          RecordingStatus @default(INIT)
+  retryCount      Int             @default(0)
+  wh24CardId      String?
+  lastError       String?
+  uploadedAt      DateTime?       @db.Timestamptz(3)
+  deleteAfter     DateTime?       @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+
+  agent  Agent  @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@index([agentId, createdAt])
+  @@index([status])
+  @@index([deleteAfter])
+  @@map("recordings")
+}
+
+/// Minimal tombstone kept after retention deletes a recording, so /r/:id can
+/// answer 410 to authorized users and 404 to everyone else. No PII, no file data.
+model DeletedRecording {
+  id        String   @id @db.Uuid
+  agentId   String   @db.Uuid
+  deletedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([agentId])
+  @@map("deleted_recordings")
+}
+
+/// Append-only. resourceId / actorId are intentionally NOT foreign keys so
+/// entries survive deletion of the referenced rows.
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  actorId    String?     @db.Uuid
+  action     AuditAction
+  resourceId String?
+  ip         String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([resourceId])
+  @@map("audit_logs")
+}

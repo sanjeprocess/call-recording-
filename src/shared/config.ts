@@ -1,0 +1,76 @@
+import path from 'node:path';
+import { z } from 'zod';
+
+const absolutePath = z
+  .string()
+  .min(1)
+  .refine((p) => path.isAbsolute(p), 'must be an absolute path');
+
+const originList = z
+  .string()
+  .default('')
+  .transform((s) =>
+    s
+      .split(',')
+      .map((o) => o.trim())
+      .filter((o) => o.length > 0),
+  )
+  .pipe(z.array(z.url({ protocol: /^https?$/ })));
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATA_DIR: absolutePath,
+    PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }),
+    CORS_ORIGINS: originList,
+    MIN_FREE_DISK_PERCENT: z.coerce.number().min(1).max(90).default(10),
+    TMP_CHUNK_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(168).default(6),
+    RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production') {
+      if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_BASE_URL'],
+          message: 'must be https in production',
+        });
+      }
+      for (const o of env.CORS_ORIGINS) {
+        if (!o.startsWith('https://')) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['CORS_ORIGINS'],
+            message: 'origins must be https in production',
+          });
+        }
+      }
+    }
+  });
+
+export type AppConfig = Readonly<z.output<typeof envSchema>>;
+
+export class ConfigError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(`Invalid configuration: ${issues.join('; ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+/**
+ * Parse and validate configuration. Error messages name the offending variable
+ * but never echo its value (values may be secrets).
+ */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    throw new ConfigError(result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
+  }
+  return Object.freeze(result.data);
+}

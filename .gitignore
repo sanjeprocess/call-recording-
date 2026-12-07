@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+src/generated/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+!docker/nginx/**/*.conf
+/data/
+tmp/
+*.log
+.DS_Store

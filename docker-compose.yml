@@ -1,0 +1,162 @@
+# Production stack for a single EC2 host.
+# Run via infra/compose.sh, which passes --env-file /etc/call-sync/.env.
+# Variables are interpolated per service, so each container only sees the secrets it needs.
+#
+# Only nginx publishes ports. Docker bypasses ufw, so NO other service may have `ports:`.
+# (infra/smoke-check.sh asserts this.)
+name: call-sync
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '5' }
+
+x-app: &app
+  image: call-sync-app:${APP_VERSION:-local}
+  build: { context: ., dockerfile: docker/Dockerfile, target: runtime }
+  init: true
+  user: '10001:10001'
+  read_only: true
+  tmpfs: ['/tmp:size=64m,mode=1777,noexec,nosuid,nodev']
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    postgres: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgresql://callsync_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/callsync
+  DATA_DIR: /data/recordings
+  PUBLIC_BASE_URL: https://${DOMAIN:?DOMAIN is required}
+  CORS_ORIGINS: https://${DOMAIN}
+  TRUST_PROXY_HOPS: '1'
+  MIN_FREE_DISK_PERCENT: ${MIN_FREE_DISK_PERCENT:-10}
+  TMP_CHUNK_MAX_AGE_HOURS: ${TMP_CHUNK_MAX_AGE_HOURS:-6}
+  RETENTION_DAYS: ${RETENTION_DAYS:-90}
+
+services:
+  postgres:
+    image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+    environment:
+      POSTGRES_USER: callsync_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?OWNER_DB_PASSWORD is required}
+      POSTGRES_DB: callsync
+      POSTGRES_INITDB_ARGS: '--auth-host=scram-sha-256'
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      # Data directory lives on the encrypted EBS volume.
+      - ${DATA_ROOT:-/data}/postgres:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    read_only: true
+    tmpfs: ['/var/run/postgresql:size=4m', '/tmp:size=64m']
+    shm_size: 256m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    networks: [backend]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U callsync_owner -d callsync']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    image: call-sync-migrator:${APP_VERSION:-local}
+    build: { context: ., dockerfile: docker/Dockerfile, target: migrator }
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://callsync_owner:${OWNER_DB_PASSWORD}@postgres:5432/callsync
+    read_only: true
+    tmpfs: ['/tmp:size=64m']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+    logging: *logging
+
+  api:
+    <<: *app
+    command: ['node', 'dist/api/server.js']
+    environment:
+      <<: *app-env
+      PORT: '3000'
+    volumes:
+      - ${DATA_ROOT:-/data}/recordings:/data/recordings
+    networks: [frontend, backend]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker/index.js']
+    environment:
+      <<: *app-env
+    volumes:
+      - ${DATA_ROOT:-/data}/recordings:/data/recordings
+    # egress: outbound HTTPS to WorkHub24 only; no inbound.
+    networks: [backend, egress]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const s=require('fs').statSync('/tmp/worker-heartbeat');process.exit(Date.now()-s.mtimeMs<90000?0:1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  nginx:
+    image: nginx:1.28.3-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/templates:/etc/nginx/templates:ro
+      - ./docker/nginx/snippets:/etc/nginx/snippets:ro
+      - ${CERTS_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - ${ACME_WEBROOT:-/var/www/certbot}:/var/www/certbot:ro
+      - ${LOG_ROOT:-/var/log/call-sync}/nginx:/var/log/nginx
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:size=1m
+      - /var/cache/nginx:size=256m
+      - /var/run:size=1m
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    networks: [edge, frontend]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/nginx-health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  edge: {} # nginx <-> internet (published ports)
+  frontend: { internal: true } # nginx <-> api
+  backend: { internal: true } # api/worker/migrate <-> postgres
+  egress: {} # worker -> internet (WorkHub24)

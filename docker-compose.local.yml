@@ -1,0 +1,21 @@
+# LOCAL SMOKE-TEST OVERRIDES ONLY (e.g. Docker Desktop). Never used in production.
+# Replaces host bind mounts with named volumes; certs come from CERTS_DIR (self-signed).
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <local.env> up -d --build
+services:
+  postgres:
+    volumes:
+      - pgdata-local:/var/lib/postgresql/data
+  api:
+    volumes:
+      - recordings-local:/data/recordings
+  worker:
+    volumes:
+      - recordings-local:/data/recordings
+  nginx:
+    volumes:
+      - nginx-logs-local:/var/log/nginx
+
+volumes:
+  pgdata-local: {}
+  recordings-local: {}
+  nginx-logs-local: {}
