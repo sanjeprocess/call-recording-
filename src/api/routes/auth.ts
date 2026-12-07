@@ -41,6 +41,18 @@ export function authRouter(auth: AuthService, requireAuth: RequestHandler): Rout
     }),
   );
 
+  /**
+   * API login for SUPERVISOR/ADMIN tools (Postman, scripts): a kind=WEB device, active at
+   * once (still revocable and audited). AGENT accounts are refused.
+   */
+  r.post(
+    '/auth/web/login',
+    loginLimiter(),
+    handle({ body: LoginBody }, async ({ body }, req, res) => {
+      res.json(await auth.login(body, auditContext(req), 'WEB'));
+    }),
+  );
+
   r.post(
     '/auth/refresh',
     ipLimiter(30),

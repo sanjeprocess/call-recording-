@@ -9,8 +9,16 @@ export interface Wh24SendJob {
 }
 
 export interface JobQueue {
-  /** Enqueue inside the caller's DB transaction, so the job exists iff the commit succeeds. */
-  enqueueWh24Send(tx: PrismaTransactionLike, recordingId: string): Promise<void>;
+  /**
+   * Enqueue inside the caller's DB transaction, so the job exists iff the commit succeeds.
+   * `singletonKey` defaults to the recording id (one queued/active job per recording);
+   * retries pass their own key.
+   */
+  enqueueWh24Send(
+    tx: PrismaTransactionLike,
+    recordingId: string,
+    singletonKey?: string,
+  ): Promise<void>;
 }
 
 /**
@@ -43,9 +51,13 @@ export async function startBoss(
 export class PgBossQueue implements JobQueue {
   constructor(private readonly boss: PgBoss) {}
 
-  async enqueueWh24Send(tx: PrismaTransactionLike, recordingId: string): Promise<void> {
+  async enqueueWh24Send(
+    tx: PrismaTransactionLike,
+    recordingId: string,
+    singletonKey: string = recordingId,
+  ): Promise<void> {
     const job: Wh24SendJob = { recordingId };
-    // A null id means a job for this recording is already queued/active (exclusive policy).
-    await this.boss.send(QUEUES.WH24_SEND, job, { singletonKey: recordingId, db: fromPrisma(tx) });
+    // A null id means a job with this key is already queued/active (exclusive policy).
+    await this.boss.send(QUEUES.WH24_SEND, job, { singletonKey, db: fromPrisma(tx) });
   }
 }

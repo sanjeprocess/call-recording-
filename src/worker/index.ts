@@ -8,6 +8,8 @@ import { QUEUES, startBoss, type Wh24SendJob } from '../shared/queue.js';
 import { Alerter } from '../shared/wh24/alerts.js';
 import { Wh24Client } from '../shared/wh24/client.js';
 import { createAuthProvider, loadWh24Settings } from '../shared/wh24/config.js';
+import { getDiskUsage } from '../shared/storage/disk.js';
+import { DiskCheck, retention, tmpCleanup } from './jobs/maintenance.js';
 import { Wh24SendProcessor } from './jobs/wh24Send.js';
 
 /** Heartbeat file checked by the container healthcheck (in the /tmp tmpfs). */
@@ -81,16 +83,57 @@ async function heartbeat(): Promise<void> {
   }
 }
 
+let stopping = false;
+
+/** Run `fn` every `ms` (first run after `firstMs`), never overlapping itself. */
+function every(
+  name: string,
+  ms: number,
+  firstMs: number,
+  fn: () => Promise<unknown>,
+): NodeJS.Timeout[] {
+  let running = false;
+  const tick = (): void => {
+    if (running || stopping) return;
+    running = true;
+    fn()
+      .catch((err: unknown) => {
+        logger.error({ job: name, err }, 'scheduled job failed');
+      })
+      .finally(() => {
+        running = false;
+      });
+  };
+  return [setTimeout(tick, firstMs), setInterval(tick, ms)];
+}
+
+const diskCheck = new DiskCheck({
+  dataDir: config.DATA_DIR,
+  usage: getDiskUsage,
+  alerter,
+  logger,
+});
+const MIN = 60_000;
+const timers = [
+  ...every('tmp-cleanup', 30 * MIN, 1 * MIN, () =>
+    tmpCleanup({ dataDir: config.DATA_DIR, maxAgeHours: config.TMP_CHUNK_MAX_AGE_HOURS, logger }),
+  ),
+  ...every('retention', 24 * 60 * MIN, 5 * MIN, () =>
+    retention({ db, dataDir: config.DATA_DIR, logger }),
+  ),
+  ...every('disk-check', 15 * MIN, 2 * MIN, () => diskCheck.run()),
+];
+
 logger.info({ attachAudio: wh24.env.WH24_ATTACH_AUDIO }, 'worker started');
 await heartbeat();
 const timer = setInterval(() => void heartbeat(), 30_000);
 
-let stopping = false;
 function shutdown(signal: string): void {
   if (stopping) return;
   stopping = true;
   logger.info({ signal }, 'worker shutting down');
   clearInterval(timer);
+  for (const t of timers) clearTimeout(t);
   setTimeout(() => process.exit(1), 30_000).unref();
   void boss
     .stop({ graceful: true, timeout: 20_000, close: true })

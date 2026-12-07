@@ -17,6 +17,10 @@ import { recordingsRouter } from './routes/recordings.js';
 import type { Keyring } from '../shared/crypto/keyring.js';
 import type { JobQueue } from '../shared/queue.js';
 import { getDiskUsage, type DiskUsage } from '../shared/storage/disk.js';
+import { CookieSessions } from './middleware/authCookie.js';
+import { Csrf } from './middleware/csrf.js';
+import { adminRouter } from './routes/admin.js';
+import { viewerRouter } from './routes/viewer.js';
 
 export interface AppDeps {
   config: AppConfig;
@@ -78,6 +82,19 @@ export function createApp(deps: AppDeps): Express {
     diskUsage: deps.diskUsage ?? getDiskUsage,
   });
   app.use(recordingsRouter(uploads, requireAuth));
+
+  app.use(
+    viewerRouter({
+      db: deps.db,
+      auth: authService,
+      sessions: new CookieSessions(deps.db, deps.tokens, authService),
+      csrf: new Csrf(config.PUBLIC_BASE_URL),
+      keyring: deps.keyring,
+      dataDir: config.DATA_DIR,
+      logger,
+    }),
+  );
+  app.use(adminRouter({ db: deps.db, queue: deps.queue }, requireAuth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
