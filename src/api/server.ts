@@ -2,15 +2,22 @@ import { createApp } from './app.js';
 import { loadConfig } from '../shared/config.js';
 import { createDb } from '../shared/db.js';
 import { createLogger } from '../shared/logger.js';
+import { TokenService, loadPrivateKey } from '../shared/auth/jwt.js';
 import { assertDirWritable } from '../shared/storage/disk.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.LOG_LEVEL, name: 'api' });
 const db = createDb(config.DATABASE_URL);
+const tokens = new TokenService(
+  loadPrivateKey(config.JWT_PRIVATE_KEY_FILE),
+  config.PUBLIC_BASE_URL,
+);
 
 const app = createApp({
   config,
   logger,
+  db,
+  tokens,
   checks: {
     db: async () => {
       await db.$queryRaw`SELECT 1`;

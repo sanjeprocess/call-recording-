@@ -86,8 +86,11 @@ services:
     environment:
       <<: *app-env
       PORT: '3000'
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private.pem
     volumes:
       - ${DATA_ROOT:-/data}/recordings:/data/recordings
+      # RS256 signing key: api only (worker never sees it). Host file 0600, owner uid 10001.
+      - ${SECRETS_DIR:-/etc/call-sync}/jwt_private.pem:/run/secrets/jwt_private.pem:ro
     networks: [frontend, backend]
     healthcheck:
       test:

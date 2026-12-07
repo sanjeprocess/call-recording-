@@ -16,6 +16,15 @@ export const Errors = {
   validation: (fields: string[]) =>
     new AppError(400, 'VALIDATION_ERROR', 'Invalid request', { fields }),
   unauthorized: () => new AppError(401, 'UNAUTHORIZED', 'Authentication required'),
+  invalidCredentials: () => new AppError(401, 'INVALID_CREDENTIALS', 'Invalid credentials'),
+  invalidRefreshToken: () =>
+    new AppError(401, 'INVALID_REFRESH_TOKEN', 'Session expired, please log in again'),
+  devicePending: () =>
+    new AppError(403, 'DEVICE_PENDING_APPROVAL', 'Device is awaiting administrator approval'),
+  deviceNotActive: () => new AppError(403, 'DEVICE_NOT_ACTIVE', 'Device is not active'),
+  /** Tells the app to wipe all local data. */
+  deviceRevoked: () =>
+    new AppError(403, 'DEVICE_REVOKED', 'Device access has been revoked', { wipe: true }),
   forbidden: () => new AppError(403, 'FORBIDDEN', 'Not allowed'),
   notFound: () => new AppError(404, 'NOT_FOUND', 'Not found'),
   conflict: (msg = 'Conflict') => new AppError(409, 'CONFLICT', msg),

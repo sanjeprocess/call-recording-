@@ -32,6 +32,7 @@ const envSchema = z
     MIN_FREE_DISK_PERCENT: z.coerce.number().min(1).max(90).default(10),
     TMP_CHUNK_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(168).default(6),
     RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+    JWT_PRIVATE_KEY_FILE: absolutePath.default('/run/secrets/jwt_private.pem'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

@@ -14,3 +14,12 @@ export const ALLOWED_MIME_TYPES = [
   'audio/ogg',
 ] as const;
 export type AllowedMimeType = (typeof ALLOWED_MIME_TYPES)[number];
+
+/** Authentication policy (spec-mandated; deliberately not configurable). */
+export const ACCESS_TOKEN_TTL_SEC = 15 * 60;
+export const REFRESH_TOKEN_TTL_DAYS = 30;
+export const MAX_FAILED_LOGINS = 5;
+export const LOCKOUT_MINUTES = 15;
+export const JWT_AUDIENCE = 'call-sync';
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 256;

@@ -6,12 +6,16 @@ import { createApp } from '../../src/api/app.js';
 import { errorHandler } from '../../src/api/middleware/errorHandler.js';
 import { requestContext } from '../../src/api/middleware/requestContext.js';
 import { handle } from '../../src/api/validate.js';
+import type { Db } from '../../src/shared/db.js';
+import { testTokens } from '../helpers/keys.js';
 import { silentLogger, testConfig } from '../helpers/testEnv.js';
 
 function makeApp(checks?: { db?: () => Promise<void>; storage?: () => Promise<void> }) {
   return createApp({
     config: testConfig(),
     logger: silentLogger(),
+    db: {} as Db, // routes under test never touch the DB
+    tokens: testTokens(),
     checks: {
       db: checks?.db ?? (() => Promise.resolve()),
       storage: checks?.storage ?? (() => Promise.resolve()),
