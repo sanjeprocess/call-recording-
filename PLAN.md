@@ -1,6 +1,25 @@
 # PLAN — Call-Sync Android app (Flutter), with a Windows test mode
 
-Status: **draft, waiting for approval. No app code is written until it is approved.**
+Status: **approved 2026-12-07, with one change.** The app has its own **Dialer**: the user enters
+the number in the app, the phone's dialer places and records the call, and the app shows a live
+"Recording" screen. See [ARCHITECTURE.md](ARCHITECTURE.md). The open decisions below use the
+recommended defaults until answered.
+
+**Implementation notes (changes from this draft):**
+
+- Encryption at rest uses Dart AES-256-GCM (`cryptography`) on both platforms, with the key in
+  secure storage, instead of Tink. This is one shared code path.
+- SQLCipher comes from `sqlite3`'s build hooks (`sqlcipher_flutter_libs` is end-of-life), using
+  raw SQL with no drift code generation.
+- On Windows, `--flavor dev` selects the dev assets.
+
+**Progress:**
+
+- **Done:** Phases 1–4. That covers setup, the Windows target, auth/approval, the encrypted
+  cache, simulated calls, the upload engine and offline/resume. Phase 2's PIN lock was not built
+  and moves to Phase 6.
+- **Done in Phase 5:** the in-app dialer and call-state events (Kotlin).
+- **Still open in Phase 5:** the recorder-folder watcher and testing on a real phone.
 
 ## Context
 

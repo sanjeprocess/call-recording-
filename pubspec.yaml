@@ -1,0 +1,43 @@
+name: call_sync_app
+description: "Call-Sync: records calls, encrypts them on the phone and syncs them to the call-sync backend."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.2
+
+# Every version is pinned exactly and was at least two weeks old when added (see PLAN.md).
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: 1.11.1
+  flutter_riverpod: 3.5.0
+  go_router: 18.1.4
+  dio: 5.11.1
+  cryptography: 2.9.0
+  flutter_secure_storage: 11.2.0
+  sqlite3: 3.9.2
+  path_provider: 2.1.6
+  path: 1.9.1
+  file_picker: 13.4.1
+  connectivity_plus: 7.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 6.0.0
+
+# The local cache database is SQLCipher (encrypted) on every platform.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
+
+flutter:
+  uses-material-design: true
+  assets:
+    # DEV ONLY: the local backend's self-signed certificate and a sample call for the
+    # Windows test mode. tool/check_prod_build.dart fails a prod build that reaches them.
+    - path: assets/dev/
+      flavors:
+        - dev
