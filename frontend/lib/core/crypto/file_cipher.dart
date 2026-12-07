@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -14,10 +15,17 @@ import 'package:cryptography/cryptography.dart';
 /// Segments let [readPlainRange] decrypt just the bytes of one 5 MiB upload chunk in
 /// memory, without ever writing plaintext back to disk. The AAD stops segments being
 /// reordered, truncated or moved to another recording.
+///
+/// Speed: all encryption, decryption and hashing runs in a background isolate
+/// ([Isolate.run]), so the UI never freezes while a call is saved or uploaded.
 class FileCipher {
-  FileCipher(List<int> key) : _key = SecretKey(List<int>.unmodifiable(key)) {
+  FileCipher(List<int> key)
+    : _keyBytes = List<int>.unmodifiable(key),
+      _key = SecretKey(List<int>.unmodifiable(key)) {
     if (key.length != 32) throw ArgumentError('key must be 32 bytes');
   }
+
+  final List<int> _keyBytes;
 
   static const int segmentSize = 1024 * 1024;
   static const int tagBytes = 16;
@@ -46,9 +54,41 @@ class FileCipher {
   static int _segments(int plainLength) =>
       plainLength == 0 ? 1 : (plainLength + segmentSize - 1) ~/ segmentSize;
 
-  /// Encrypt [src] into [dst] (written as dst.tmp, then renamed). Returns the plaintext
-  /// size and SHA-256, which the backend verifies after upload.
+  /// Encrypt [src] into [dst] (written as dst.tmp, then renamed), off the UI thread.
+  /// Returns the plaintext size and SHA-256, which the backend verifies after upload.
   Future<({int size, String sha256})> encryptFile({
+    required String src,
+    required String dst,
+    required String recordingId,
+  }) {
+    final key = _keyBytes; // only plain values cross into the isolate
+    return Isolate.run(
+      () => FileCipher(key)._encryptFileHere(src: src, dst: dst, recordingId: recordingId),
+    );
+  }
+
+  /// One upload chunk: decrypted in memory and hashed, off the UI thread.
+  Future<({Uint8List bytes, String sha256})> readChunk(
+    String path,
+    String recordingId,
+    int start,
+    int length, {
+    int? expectedSize,
+  }) {
+    final key = _keyBytes;
+    return Isolate.run(() async {
+      final bytes = await FileCipher(key)._readPlainRangeHere(
+        path,
+        recordingId,
+        start,
+        length,
+        expectedSize: expectedSize,
+      );
+      return (bytes: bytes, sha256: await sha256Hex(bytes));
+    });
+  }
+
+  Future<({int size, String sha256})> _encryptFileHere({
     required String src,
     required String dst,
     required String recordingId,
@@ -101,6 +141,25 @@ class FileCipher {
   /// authenticated; tampering throws [SecretBoxAuthenticationError]. Pass [expectedSize]
   /// (from the database) to reject a truncated or padded file up front.
   Future<Uint8List> readPlainRange(
+    String path,
+    String recordingId,
+    int start,
+    int length, {
+    int? expectedSize,
+  }) {
+    final key = _keyBytes;
+    return Isolate.run(
+      () => FileCipher(key)._readPlainRangeHere(
+        path,
+        recordingId,
+        start,
+        length,
+        expectedSize: expectedSize,
+      ),
+    );
+  }
+
+  Future<Uint8List> _readPlainRangeHere(
     String path,
     String recordingId,
     int start,

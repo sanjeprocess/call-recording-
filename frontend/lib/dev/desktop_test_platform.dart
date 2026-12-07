@@ -42,20 +42,20 @@ class DesktopTestPlatform implements NativePlatform {
   Stream<CapturedRecording> get recordings => _recordings.stream;
 
   @override
-  Future<void> placeCall(String number) => _start(number, CallDirection.outgoing, ringFor: 1);
+  Future<void> placeCall(String number) => _start(number, CallDirection.outgoing, ringMs: 600);
 
   /// Settings > Developer > "Simulate incoming call".
   Future<void> simulateIncoming(String number) =>
-      _start(number, CallDirection.incoming, ringFor: 2);
+      _start(number, CallDirection.incoming, ringMs: 1000);
 
-  Future<void> _start(String number, CallDirection dir, {required int ringFor}) async {
+  Future<void> _start(String number, CallDirection dir, {required int ringMs}) async {
     if (_active != null) throw StateError('a call is already in progress');
     final call = _Call(number, dir);
     _active = call;
     _calls.add(
       CallEvent(phase: CallPhase.ringing, direction: dir, number: number, at: DateTime.now()),
     );
-    await Future<void>.delayed(Duration(seconds: ringFor));
+    await Future<void>.delayed(Duration(milliseconds: ringMs));
     if (!identical(_active, call)) return; // ended while ringing
     call.answeredAt = DateTime.now();
     _calls.add(

@@ -30,6 +30,17 @@ class CaptureService {
   final void Function()? onCaptured;
   StreamSubscription<CapturedRecording>? _sub;
 
+  /// Recordings being encrypted right now (the UI shows "Saving recording…").
+  int get saving => _saving;
+  int _saving = 0;
+  final StreamController<int> _savingChanges = StreamController<int>.broadcast();
+  Stream<int> get savingChanges => _savingChanges.stream;
+
+  void _setSaving(int v) {
+    _saving = v;
+    _savingChanges.add(v);
+  }
+
   void start() {
     _sub ??= platform.recordings.listen(
       (c) => unawaited(import(c).then((_) {}, onError: (Object _) {})),
@@ -42,6 +53,15 @@ class CaptureService {
   }
 
   Future<LocalRecording> import(CapturedRecording c) async {
+    _setSaving(_saving + 1);
+    try {
+      return await _import(c);
+    } finally {
+      _setSaving(_saving - 1);
+    }
+  }
+
+  Future<LocalRecording> _import(CapturedRecording c) async {
     if (!kAllowedMimeTypes.contains(c.mimeType)) {
       throw ArgumentError('unsupported audio type ${c.mimeType}');
     }

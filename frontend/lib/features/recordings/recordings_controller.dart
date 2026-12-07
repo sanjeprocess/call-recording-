@@ -40,3 +40,10 @@ final syncStateProvider = StreamProvider<SyncState>((ref) async* {
   yield sync.state;
   yield* sync.states;
 });
+
+/// How many finished calls are being encrypted into the cache right now.
+final savingCountProvider = StreamProvider<int>((ref) async* {
+  final capture = ref.read(servicesProvider).capture;
+  yield capture.saving;
+  yield* capture.savingChanges;
+});

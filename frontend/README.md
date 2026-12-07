@@ -13,9 +13,9 @@ Everything except the real phone features runs on Windows. Calls are simulated.
 1. Turn on **Windows Developer Mode**, which Flutter needs to build Windows plugins:
    `start ms-settings:developers`, then switch **Developer Mode** on.
 2. Flutter is at `C:\src\flutter\bin\flutter.bat` (plain `flutter` once it is on PATH).
-3. Get the packages: `cd call-sync-app`, then `C:\src\flutter\bin\flutter.bat pub get`.
+3. Nothing else: the run scripts below fetch the packages themselves.
 
-**1. Start the backend** (from the backend repo, `mobile Recording app acron`):
+**1. Start the backend** (from the `backend` folder next to this one):
 
 ```
 docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <local.env> up -d --build --wait
@@ -32,11 +32,21 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <loc
 docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <local.env> exec -T api node dist/scripts/createUser.js --email admin@example.test --name "Admin" --role ADMIN
 ```
 
-**3. Run the app:**
+**3. Run the app.** Double-click one of these in the `frontend` folder (they work from any
+folder):
+
+- `run-windows.bat`: debug mode, with hot reload (press `r` in the console after a code
+  change). Slower.
+- `run-windows-fast.bat`: release mode, fast and smooth. Use it to judge speed.
+
+The command they run, if you prefer typing it **inside the `frontend` folder**:
 
 ```
 C:\src\flutter\bin\flutter.bat run -d windows --flavor dev -t lib/main_dev.dart
 ```
+
+> "Target file lib/main_dev.dart not found" means the command ran from the wrong folder (for
+> example `C:\src\flutter`). Run it from `frontend`, or just use the scripts.
 
 **4. Sign in and approve the device.** Sign in as the agent. The app shows **Awaiting approval**.
 Approve the device as the admin, using the admin API (or Postman):

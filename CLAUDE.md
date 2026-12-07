@@ -1,6 +1,19 @@
-# CLAUDE.md — call-sync backend
+# CLAUDE.md — call-sync (backend + Flutter app)
 
-The design is in PLAN.md. Security controls and where each one is implemented are listed in SECURITY.md.
+One repo, two projects:
+
+- `backend/`: Node/TypeScript API, worker and infrastructure. The design is in `backend/PLAN.md`;
+  the security controls are listed in `backend/SECURITY.md`. **Run every backend command
+  (npm, docker compose) from `backend/`.**
+- `frontend/`: the Flutter app (Android, plus a Windows test mode). See `frontend/PLAN.md`,
+  `frontend/ARCHITECTURE.md` and `frontend/README.md`. **Run Flutter commands from
+  `frontend/`.** Flutter lives at `C:\src\flutter\bin\flutter.bat` until it is on PATH; the
+  `frontend/run-windows*.bat` scripts handle that. Material comes from `package:material_ui`.
+  Heavy crypto runs in background isolates; never do file crypto on the UI isolate.
+
+The rules below apply to the backend. The app follows the same spirit: no secrets in code,
+no logging of tokens or audio, phone numbers masked, and prod must not contain the test mode
+(`dart run tool/check_prod_build.dart`).
 
 ## Stack
 

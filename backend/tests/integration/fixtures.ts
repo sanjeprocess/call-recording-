@@ -48,7 +48,11 @@ export function buildApp(
     tokens: testTokens(),
     keyring,
     queue,
-    ...(opts.diskUsage ? { diskUsage: opts.diskUsage } : {}),
+    // Hermetic by default: tests must not depend on the host's real free space.
+    diskUsage:
+      opts.diskUsage ??
+      (() =>
+        Promise.resolve({ totalBytes: 100e9, freeBytes: 50e9, freePercent: 50, usedPercent: 50 })),
     checks: { db: () => Promise.resolve(), storage: () => Promise.resolve() },
   });
   return { app, config, keyring, queue };

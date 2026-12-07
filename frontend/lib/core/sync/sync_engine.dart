@@ -140,14 +140,15 @@ class SyncEngine {
       for (var round = 0; ; round++) {
         for (final i in missing) {
           final start = i * kChunkSize;
-          final bytes = await cipher.readPlainRange(
+          // Decrypt + hash in a background isolate: the UI stays smooth while uploading.
+          final chunk = await cipher.readChunk(
             path,
             r.id,
             start,
             min(kChunkSize, r.size - start),
             expectedSize: r.size,
           );
-          await api.putChunk(r.id, i, bytes, await sha256Hex(bytes));
+          await api.putChunk(r.id, i, chunk.bytes, chunk.sha256);
           repo.setProgress(r.id, ++done);
         }
         try {

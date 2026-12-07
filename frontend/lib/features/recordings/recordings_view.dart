@@ -14,10 +14,11 @@ class RecordingsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(recordingsControllerProvider);
+    final saving = ref.watch(savingCountProvider).value ?? 0;
     final controller = ref.read(recordingsControllerProvider.notifier);
-    return RefreshIndicator(
+    final list = RefreshIndicator(
       onRefresh: controller.syncNow,
-      child: items.isEmpty
+      child: items.isEmpty && saving == 0
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [SizedBox(height: 120), _Empty()],
@@ -29,6 +30,20 @@ class RecordingsView extends ConsumerWidget {
               separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
               itemBuilder: (context, i) => _RecordingTile(items[i]),
             ),
+    );
+    if (saving == 0) return list;
+    // Shown the moment a call ends, while the recording is encrypted in the background.
+    return Column(
+      children: [
+        const ListTile(
+          key: Key('savingRecording'),
+          leading: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          title: Text('Saving recording…'),
+          subtitle: Text('Encrypting on this phone'),
+        ),
+        const Divider(height: 1),
+        Expanded(child: list),
+      ],
     );
   }
 }
