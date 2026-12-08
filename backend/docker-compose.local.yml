@@ -22,6 +22,9 @@ services:
       # The Flutter app built for the browser, served at https://localhost/app/ (same origin
       # as the API, so no CORS). Build it with frontend\build-web.bat.
       - ./docker/dev/nginx-local:/etc/nginx/snippets/local:ro
+      # Answer requests by IP address too, so a phone on the same Wi-Fi can connect
+      # (backend\dev\allow-phone.bat). Production refuses unknown hostnames instead.
+      - ./docker/dev/nginx-default-server:/etc/nginx/snippets/default-server:ro
       - ../frontend/build/web:/usr/share/nginx/app:ro
 
   wh24-mock:

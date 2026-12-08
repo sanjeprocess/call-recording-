@@ -42,6 +42,20 @@ You can run the app in **Chrome** (easiest, no Developer Mode needed) or as a **
 - In the browser, recordings are kept in memory until they're uploaded, and a page reload
   clears ones that aren't uploaded yet. Your sign-in is kept.
 
+**Option A2: on your Android phone (same Wi-Fi as the laptop).**
+
+1. Run `frontend\build-web.bat` once, as in option A.
+2. Double-click `backend\dev\allow-phone.bat`. It shows an address like
+   `https://192.168.1.7/app/`.
+3. On the phone, open **Chrome** at that address. Tap **Advanced → Proceed** once.
+4. Sign in.
+
+If the laptop's Wi-Fi address changes, run `allow-phone.bat` again. If the phone can't load the
+page, check that both devices are on the same Wi-Fi network.
+
+This is the browser test mode on the phone: calls are simulated, as on the laptop. The installed
+Android app, which places real calls, is a separate build.
+
 **Option B: as a Windows app** (needs Developer Mode, one-time setup step 2).
 
 **Step 3.** Double-click `frontend\run-windows-fast.bat`. (Use `run-windows.bat` instead if you

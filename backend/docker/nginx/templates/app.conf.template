@@ -28,12 +28,9 @@ server {
   }
 }
 
-# Refuse TLS for any hostname other than ours (no cert leak / host-header games).
-server {
-  listen 443 ssl default_server;
-  listen [::]:443 ssl default_server;
-  ssl_reject_handshake on;
-}
+# Default HTTPS server. Production: refuse TLS for any hostname other than ours
+# (snippets/default-server/reject-unknown-hosts.conf). Local testing swaps this directory.
+include /etc/nginx/snippets/default-server/*.conf;
 
 server {
   listen 443 ssl;
