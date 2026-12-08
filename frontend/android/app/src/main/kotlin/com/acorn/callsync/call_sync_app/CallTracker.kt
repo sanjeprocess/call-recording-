@@ -1,0 +1,181 @@
+package com.acorn.callsync.call_sync_app
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.telephony.TelephonyManager
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Follows every call, even when the app is closed (PHONE_STATE is a protected system
+ * broadcast, so only Android can send it).
+ *
+ *  - ringing / off-hook: shows the floating Record button over the phone's call screen
+ *  - idle: a call that was answered and marked "keep" becomes a pending import; the
+ *    Flutter side then picks up the file the phone's call recorder saved
+ *    (RecordingFinder) and encrypts it.
+ */
+class CallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
+        val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+        // Only filled in when READ_CALL_LOG is granted (Android then sends the broadcast twice).
+        @Suppress("DEPRECATION")
+        val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+        CallTracker.onState(context.applicationContext, state, CallStore.cleanNumber(number))
+    }
+}
+
+internal object CallTracker {
+    fun onState(ctx: Context, state: String, number: String?) {
+        val now = System.currentTimeMillis()
+        val cur = CallStore.current(ctx)
+        when (state) {
+            TelephonyManager.EXTRA_STATE_RINGING -> {
+                if (cur == null) {
+                    CallStore.begin(ctx, CallStore.Current("incoming", number, now, keep = false, answered = false))
+                } else if (cur.number == null && number != null) {
+                    CallStore.save(ctx, cur.copy(number = number))
+                }
+                CallOverlay.show(ctx)
+            }
+            TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                if (cur == null) {
+                    // Calls placed from the in-app dialer are recorded automatically.
+                    val expected = CallStore.takeExpectedOutgoing(ctx)
+                    CallStore.begin(
+                        ctx,
+                        CallStore.Current("outgoing", expected ?: number, now, keep = expected != null, answered = true),
+                    )
+                } else if (!cur.answered) {
+                    CallStore.save(ctx, cur.copy(answered = true, startedAt = now, number = cur.number ?: number))
+                } else if (cur.number == null && number != null) {
+                    CallStore.save(ctx, cur.copy(number = number))
+                }
+                CallOverlay.show(ctx)
+            }
+            TelephonyManager.EXTRA_STATE_IDLE -> {
+                CallOverlay.hide(ctx)
+                if (cur == null) return
+                CallStore.clearCurrent(ctx)
+                if (!cur.answered || !cur.keep) return
+                CallStore.addPending(ctx, cur, endedAt = now)
+                // Bring the app up so it imports and uploads the recording straight away.
+                // Allowed from the background because the user granted "display over other apps".
+                if (!MainActivity.visible && Settings.canDrawOverlays(ctx)) {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(ctx, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Record pressed (floating button or in-app screen). */
+    fun keep(ctx: Context) {
+        val cur = CallStore.current(ctx) ?: return
+        if (!cur.keep) CallStore.save(ctx, cur.copy(keep = true))
+        CallOverlay.refresh(ctx)
+    }
+}
+
+/** Call state shared by the receiver, the overlay and the Flutter bridge (app-private, never backed up). */
+internal object CallStore {
+    private const val PREFS = "callsync_calls"
+    private const val PENDING_MAX = 50
+    private const val EXPECT_WINDOW_MS = 60_000L
+
+    data class Current(
+        val direction: String,
+        val number: String?,
+        val startedAt: Long,
+        val keep: Boolean,
+        val answered: Boolean,
+    )
+
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun cleanNumber(raw: String?): String? {
+        val n = raw?.filter { it.isDigit() || it == '+' } ?: return null
+        return n.takeIf { Regex("^\\+?[0-9]{3,20}$").matches(it) }
+    }
+
+    fun current(c: Context): Current? {
+        val p = prefs(c)
+        if (!p.contains("cur_start")) return null
+        return Current(
+            direction = p.getString("cur_dir", "incoming") ?: "incoming",
+            number = p.getString("cur_number", null),
+            startedAt = p.getLong("cur_start", 0),
+            keep = p.getBoolean("cur_keep", false),
+            answered = p.getBoolean("cur_answered", false),
+        )
+    }
+
+    fun begin(c: Context, cur: Current) = save(c, cur)
+
+    // commit(), not apply(): the receiver's process may be stopped right after onReceive.
+    fun save(c: Context, cur: Current) {
+        prefs(c).edit()
+            .putString("cur_dir", cur.direction)
+            .putString("cur_number", cur.number)
+            .putLong("cur_start", cur.startedAt)
+            .putBoolean("cur_keep", cur.keep)
+            .putBoolean("cur_answered", cur.answered)
+            .commit()
+    }
+
+    fun clearCurrent(c: Context) {
+        prefs(c).edit()
+            .remove("cur_dir").remove("cur_number").remove("cur_start")
+            .remove("cur_keep").remove("cur_answered")
+            .commit()
+    }
+
+    fun expectOutgoing(c: Context, number: String) {
+        prefs(c).edit().putString("expect_number", number).putLong("expect_at", System.currentTimeMillis()).commit()
+    }
+
+    fun takeExpectedOutgoing(c: Context): String? {
+        val p = prefs(c)
+        val n = p.getString("expect_number", null)
+        val fresh = System.currentTimeMillis() - p.getLong("expect_at", 0) < EXPECT_WINDOW_MS
+        p.edit().remove("expect_number").remove("expect_at").commit()
+        return if (fresh) n else null
+    }
+
+    fun addPending(c: Context, cur: Current, endedAt: Long) {
+        val list = pending(c)
+        list.put(
+            JSONObject()
+                .put("direction", cur.direction)
+                .put("number", cur.number ?: JSONObject.NULL)
+                .put("start", cur.startedAt)
+                .put("end", endedAt),
+        )
+        while (list.length() > PENDING_MAX) list.remove(0)
+        setPending(c, list)
+    }
+
+    fun pending(c: Context): JSONArray =
+        runCatching { JSONArray(prefs(c).getString("pending", "[]")) }.getOrElse { JSONArray() }
+
+    fun setPending(c: Context, list: JSONArray) {
+        prefs(c).edit().putString("pending", list.toString()).commit()
+    }
+
+    /** MediaStore ids already imported, so one file is never imported twice. */
+    fun importedIds(c: Context): MutableList<Long> {
+        val arr = runCatching { JSONArray(prefs(c).getString("imported", "[]")) }.getOrElse { JSONArray() }
+        return MutableList(arr.length()) { arr.getLong(it) }
+    }
+
+    fun setImportedIds(c: Context, ids: List<Long>) {
+        prefs(c).edit().putString("imported", JSONArray(ids.takeLast(200)).toString()).commit()
+    }
+}

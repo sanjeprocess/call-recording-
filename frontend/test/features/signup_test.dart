@@ -189,7 +189,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 500));
       expect(phone.requests, 1);
       expect(find.text('Recorded calls'), findsOneWidget);
-      expect(vault.values['permissions_asked'], isNotNull);
+      expect(vault.values['permissions_asked_v2'], isNotNull);
       await finish(t, s);
     });
   });

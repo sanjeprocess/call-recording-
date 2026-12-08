@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -18,16 +21,28 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Native side of AndroidNativePlatform (lib/platform_android/android_native_platform.dart).
  *
- *  callsync/native (methods): deviceModel, placeCall, hasPermissions, requestPermissions
+ *  callsync/native (methods): deviceModel, placeCall, keepRecording, hasPermissions,
+ *                             requestPermissions, collectRecordings
  *  callsync/calls  (events):  {phase: ringing|active|ended, direction, number?, at}
  *
- * Android 10+ does not let ordinary apps capture call audio. Calls are placed through the
- * phone's own dialer, which records them when its auto-record setting is on; the
- * recorder-folder watcher (PLAN phase 5) then picks up the file.
+ * Android 10+ does not let ordinary apps capture call audio. The phone's own call recorder
+ * records the call (its auto-record setting must be on). CallReceiver + CallOverlay show a
+ * floating Record button over the call screen, even when this app is closed, and
+ * RecordingFinder picks up the recorder's file for every call that was kept.
  */
 class MainActivity : FlutterActivity() {
-    private val permissions = arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
+    private val permissions = arrayOf(
+        Manifest.permission.CALL_PHONE,
+        Manifest.permission.READ_PHONE_STATE,
+        // The customer's number for incoming calls.
+        Manifest.permission.READ_CALL_LOG,
+        // The audio files the phone's call recorder saves.
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE,
+    )
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var awaitingOverlaySettings = false
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     private var calls: CallStateWatcher? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +70,7 @@ class MainActivity : FlutterActivity() {
                 // Incoming call: the user pressed Record. The recorder-folder watcher keeps
                 // recordings of incoming calls only when this was set.
                 "keepRecording" -> {
-                    calls?.keepCurrentCall()
+                    CallTracker.keep(applicationContext)
                     result.success(null)
                 }
                 "hasPermissions" -> result.success(hasAll())
@@ -63,9 +78,14 @@ class MainActivity : FlutterActivity() {
                     if (hasAll()) {
                         result.success(true)
                     } else {
+                        pendingPermissionResult?.success(hasAll())
                         pendingPermissionResult = result
-                        requestPermissions(permissions, REQUEST_CODE)
+                        if (hasRuntime()) askOverlay() else requestPermissions(permissions, REQUEST_CODE)
                     }
+                }
+                "collectRecordings" -> worker.execute {
+                    val found = runCatching { RecordingFinder.collect(applicationContext) }.getOrElse { emptyList() }
+                    main.post { result.success(found) }
                 }
                 else -> result.notImplemented()
             }
@@ -84,10 +104,42 @@ class MainActivity : FlutterActivity() {
         })
     }
 
-    private fun hasAll() = permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    private fun hasRuntime() = permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun hasAll() = hasRuntime() && Settings.canDrawOverlays(this)
+
+    /** "Display over other apps" is a settings page, not a dialog. Finishes in onResume. */
+    private fun askOverlay() {
+        if (Settings.canDrawOverlays(this)) {
+            finishPermissionRequest()
+            return
+        }
+        awaitingOverlaySettings = true
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+    }
+
+    private fun finishPermissionRequest() {
+        pendingPermissionResult?.success(hasAll())
+        pendingPermissionResult = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+        if (awaitingOverlaySettings) {
+            awaitingOverlaySettings = false
+            finishPermissionRequest()
+        }
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
+    }
 
     private fun placeCall(number: String) {
         calls?.expectOutgoing(number)
+        CallStore.expectOutgoing(applicationContext, number)
         val uri = Uri.fromParts("tel", number, null)
         val canCall = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         // Without CALL_PHONE, open the dialer pre-filled and let the user press call.
@@ -97,19 +149,23 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, perms: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(requestCode, perms, grants)
         if (requestCode == REQUEST_CODE) {
-            pendingPermissionResult?.success(hasAll())
-            pendingPermissionResult = null
-            if (hasAll()) calls?.start()
+            if (hasRuntime()) calls?.start()
+            askOverlay()
         }
     }
 
     override fun onDestroy() {
         calls?.stop()
+        worker.shutdown()
         super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_CODE = 4711
+
+        /** Whether the app is on screen (CallTracker opens it after a kept call otherwise). */
+        @Volatile
+        var visible = false
     }
 }
 
@@ -126,13 +182,6 @@ private class CallStateWatcher(
 
     fun expectOutgoing(number: String) {
         outgoingNumber = number
-    }
-
-    /** Record was pressed during the current incoming call. */
-    private var keep = false
-
-    fun keepCurrentCall() {
-        keep = true
     }
 
     fun start() {
@@ -182,16 +231,11 @@ private class CallStateWatcher(
             mapOf(
                 "phase" to phase,
                 "direction" to direction,
-                // The other party's number is only known for calls placed from this app.
-                "number" to if (direction == "outgoing") outgoingNumber else null,
+                // Incoming: known when READ_CALL_LOG is granted (CallReceiver stores it).
+                "number" to if (direction == "outgoing") outgoingNumber else CallStore.current(activity)?.number,
                 "at" to System.currentTimeMillis(),
-                // Outgoing calls are always kept; incoming ones only after Record.
-                "keep" to (direction == "outgoing" || keep),
             ),
         )
-        if (phase == "ended") {
-            outgoingNumber = null
-            keep = false
-        }
+        if (phase == "ended") outgoingNumber = null
     }
 }
