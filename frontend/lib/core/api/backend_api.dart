@@ -264,3 +264,73 @@ class HttpUploadApi implements UploadApi {
     return res.data!['status'] as String;
   });
 }
+
+/// One of my recordings stored on the server.
+class ServerRecording {
+  const ServerRecording({
+    required this.id,
+    required this.direction,
+    required this.durationSec,
+    required this.mimeType,
+    required this.fileSize,
+    this.phoneMasked,
+    this.contactName,
+    this.startTime,
+    this.uploadedAt,
+  });
+
+  final String id;
+  final CallDirection direction;
+  final String? phoneMasked;
+  final String? contactName;
+  final DateTime? startTime;
+  final int durationSec;
+  final String mimeType;
+  final int fileSize;
+  final DateTime? uploadedAt;
+
+  static ServerRecording fromJson(Map<String, dynamic> j) => ServerRecording(
+    id: j['id'] as String,
+    direction: j['direction'] == 'INCOMING' ? CallDirection.incoming : CallDirection.outgoing,
+    phoneMasked: j['phoneMasked'] as String?,
+    contactName: j['contactName'] as String?,
+    startTime: j['startTime'] == null ? null : DateTime.parse(j['startTime'] as String).toLocal(),
+    durationSec: (j['durationSec'] as int?) ?? 0,
+    mimeType: j['mimeType'] as String,
+    fileSize: j['fileSize'] as int,
+    uploadedAt: j['uploadedAt'] == null
+        ? null
+        : DateTime.parse(j['uploadedAt'] as String).toLocal(),
+  );
+}
+
+/// My recordings on the server (only ever the signed-in user's own).
+abstract interface class MyRecordingsApi {
+  Future<List<ServerRecording>> list();
+
+  /// The decrypted audio, in memory only (never written to the phone).
+  Future<Uint8List> audio(String id);
+}
+
+class HttpMyRecordingsApi implements MyRecordingsApi {
+  HttpMyRecordingsApi(this._c);
+  final ApiClient _c;
+
+  @override
+  Future<List<ServerRecording>> list() => _c.call((dio) async {
+    final res = await dio.get<Map<String, dynamic>>('/me/recordings?pageSize=100');
+    return (res.data!['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(ServerRecording.fromJson)
+        .toList();
+  });
+
+  @override
+  Future<Uint8List> audio(String id) => _c.call((dio) async {
+    final res = await dio.get<List<int>>(
+      '/me/recordings/$id/audio',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data!);
+  });
+}

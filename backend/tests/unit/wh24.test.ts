@@ -307,3 +307,42 @@ describe('backoff', () => {
     expect(MAX_ATTEMPTS).toBe(8);
   });
 });
+
+describe('cards with the recording inside (cardFileField)', () => {
+  it('sends the template fields and the audio in one multipart request', async () => {
+    const file = parseWh24Settings(
+      env({ WH24_ATTACH_AUDIO: 'true' }),
+      testWh24File({ cardFileField: 'callRecordingForMP3', attachment: null }),
+    ).file;
+    const c = new Wh24Client(base, file, new ApiKeyAuth('k'));
+    const audio = randomBytes(150_000);
+    const id = await c.createCardWithFile(
+      'w1',
+      { title: 'Customer call {{phoneMasked}}' },
+      { phoneMasked: '07******51' },
+      {
+        filename: 'r.m4a',
+        mimeType: 'audio/mp4',
+        size: audio.length,
+        stream: Readable.from([audio.subarray(0, 7000), audio.subarray(7000)]),
+      },
+    );
+    expect(id).toBe('card-1');
+    const [card] = mock.multipartCardsFor('w1');
+    expect(card!.fields).toEqual({ title: 'Customer call 07******51' });
+    expect(card!.files.callRecordingForMP3!.filename).toBe('r.m4a');
+    expect(card!.files.callRecordingForMP3!.type).toBe('audio/mp4');
+    expect(card!.files.callRecordingForMP3!.bytes.equals(audio)).toBe(true);
+  });
+
+  it('needs WH24_ATTACH_AUDIO=true (the worker must read the audio)', () => {
+    expect(() =>
+      parseWh24Settings(env(), testWh24File({ cardFileField: 'callRecordingForMP3' })),
+    ).toThrow(/cardFileField/);
+    const s = parseWh24Settings(
+      env({ WH24_ATTACH_AUDIO: 'true' }),
+      testWh24File({ cardFileField: 'callRecordingForMP3', attachment: null }),
+    );
+    expect(s.file.cardFileField).toBe('callRecordingForMP3');
+  });
+});

@@ -82,6 +82,12 @@ const fileSchema = z
     _comment: z.string().optional(),
     cardsPath: pathTemplate('workflowId'),
     cardIdPath: JsonPath.default('id'),
+    /**
+     * When set, cards are created as multipart/form-data: the card template's fields as form
+     * fields, plus the recording file in this field (e.g. "callRecordingForMP3").
+     * Needs WH24_ATTACH_AUDIO=true (the worker must decrypt the audio).
+     */
+    cardFileField: FieldName.nullable().default(null),
     card: ObjectTemplate,
     alertCard: ObjectTemplate,
     apiKeyHeader: z
@@ -183,8 +189,13 @@ export function parseWh24Settings(env: NodeJS.ProcessEnv, fileJson: unknown): Wh
   if (s.env.WH24_DEDUP_LOOKUP && !s.file.dedupLookup) {
     problems.push('config file: dedupLookup is required when WH24_DEDUP_LOOKUP=true');
   }
-  if (s.env.WH24_ATTACH_AUDIO && !s.file.attachment) {
-    problems.push('config file: attachment is required when WH24_ATTACH_AUDIO=true');
+  if (s.env.WH24_ATTACH_AUDIO && !s.file.attachment && !s.file.cardFileField) {
+    problems.push(
+      'config file: attachment or cardFileField is required when WH24_ATTACH_AUDIO=true',
+    );
+  }
+  if (s.file.cardFileField && !s.env.WH24_ATTACH_AUDIO) {
+    problems.push('cardFileField needs WH24_ATTACH_AUDIO=true (the worker must read the audio)');
   }
   if (problems.length) throw new Wh24ConfigError(problems);
   return s;

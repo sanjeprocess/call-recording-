@@ -18,6 +18,7 @@ export const CARD_VARS = [
   'phoneNumber',
   'phoneMasked',
   'direction',
+  'callType',
   'startTime',
   'durationSec',
   'contactName',

@@ -3,7 +3,7 @@
   "cardsPath": "/<CARDS_PATH_WITH>/{workflowId}/<PLACEHOLDER>",
   "cardIdPath": "id",
   "card": {
-    "title": "Call {{direction}} {{phoneMasked}} - {{agentName}}",
+    "title": "{{phoneNumber}} · {{callType}} · {{agentName}}",
     "<FIELD_KEY_VIEWER_LINK>": "{{viewerUrl}}",
     "<FIELD_KEY_RECORDING_ID>": "{{recordingId}}",
     "<FIELD_KEY_PHONE>": "{{phoneNumber}}",

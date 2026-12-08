@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/api/api_client.dart';
 import '../core/api/backend_api.dart';
 import '../core/api/session.dart';
+import '../core/audio/playback.dart';
 import '../core/config/app_config.dart';
 import '../core/constants.dart';
 import '../core/crypto/file_cipher.dart';
@@ -32,6 +33,8 @@ class AppServices {
     required this.authApi,
     required this.uploadApi,
     required this.profileApi,
+    required this.myRecordingsApi,
+    required this.newPlayback,
     required this.recordings,
     required this.cipher,
     required this.capture,
@@ -52,6 +55,10 @@ class AppServices {
   final AuthApi authApi;
   final UploadApi uploadApi;
   final ProfileApi profileApi;
+  final MyRecordingsApi myRecordingsApi;
+
+  /// Creates an audio player (tests pass a fake: no audio plugin there).
+  final Playback Function() newPlayback;
   final RecordingRepository recordings;
   final FileCipher cipher;
   final CaptureService capture;
@@ -74,6 +81,8 @@ class AppServices {
     AuthApi? authApi,
     UploadApi? uploadApi,
     ProfileApi? profileApi,
+    MyRecordingsApi? myRecordingsApi,
+    Playback Function()? newPlayback,
     bool watchConnectivity = true,
   }) async {
     final v = vault ?? const SecureVault();
@@ -94,7 +103,7 @@ class AppServices {
     final session = Session(v);
     final offline = OfflineSwitch();
     ApiClient? client;
-    if (authApi == null || uploadApi == null || profileApi == null) {
+    if (authApi == null || uploadApi == null || profileApi == null || myRecordingsApi == null) {
       client = ApiClient(config: config, session: session, offline: offline);
     }
     final up = uploadApi ?? HttpUploadApi(client!);
@@ -116,6 +125,8 @@ class AppServices {
       authApi: authApi ?? HttpAuthApi(client!),
       uploadApi: up,
       profileApi: profileApi ?? HttpProfileApi(client!),
+      myRecordingsApi: myRecordingsApi ?? HttpMyRecordingsApi(client!),
+      newPlayback: newPlayback ?? AudioPlayersPlayback.new,
       recordings: repo,
       cipher: cipher,
       capture: capture,

@@ -46,6 +46,7 @@ const processor = new Wh24SendProcessor({
   cardTemplate: wh24.file.card,
   publicBaseUrl: config.PUBLIC_BASE_URL,
   dedupLookup: wh24.env.WH24_DEDUP_LOOKUP,
+  cardWithFile: wh24.file.cardFileField !== null,
   attachment,
   scheduleRetry: async (recordingId, attempt, delayMs) => {
     const job: Wh24SendJob = { recordingId };

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:call_sync_app/app/services.dart';
 import 'package:call_sync_app/core/api/api_exception.dart';
 import 'package:call_sync_app/core/api/backend_api.dart';
 import 'package:call_sync_app/core/api/session.dart';
+import 'package:call_sync_app/core/audio/playback.dart';
 import 'package:call_sync_app/core/config/app_config.dart';
 import 'package:call_sync_app/core/constants.dart';
 import 'package:call_sync_app/core/crypto/file_cipher.dart';
@@ -93,6 +95,63 @@ class FakeAuthApi implements AuthApi {
   }
 }
 
+/// In-memory "my recordings" on the server.
+class FakeMyRecordingsApi implements MyRecordingsApi {
+  final List<ServerRecording> items = [];
+  final Map<String, Uint8List> audioById = {};
+  int audioCalls = 0;
+
+  @override
+  Future<List<ServerRecording>> list() async => List.of(items);
+
+  @override
+  Future<Uint8List> audio(String id) async {
+    audioCalls++;
+    final a = audioById[id];
+    if (a == null) {
+      throw const ApiException(kind: ApiErrorKind.server, status: 404, message: 'Not found');
+    }
+    return a;
+  }
+}
+
+/// Records what would be played, without any audio device.
+class FakePlayback implements Playback {
+  static final List<FakePlayback> created = [];
+  FakePlayback() {
+    created.add(this);
+  }
+  Uint8List? played;
+  String? mimeType;
+  bool disposed = false;
+  final _pos = StreamController<Duration>.broadcast();
+  final _len = StreamController<Duration>.broadcast();
+  final _playing = StreamController<bool>.broadcast();
+
+  @override
+  Future<void> playBytes(Uint8List bytes, String mimeType) async {
+    played = bytes;
+    this.mimeType = mimeType;
+    _len.add(const Duration(seconds: 42));
+    _playing.add(true);
+  }
+
+  @override
+  Future<void> pause() async => _playing.add(false);
+  @override
+  Future<void> resume() async => _playing.add(true);
+  @override
+  Future<void> seek(Duration to) async => _pos.add(to);
+  @override
+  Stream<Duration> get position => _pos.stream;
+  @override
+  Stream<Duration> get duration => _len.stream;
+  @override
+  Stream<bool> get playing => _playing.stream;
+  @override
+  Future<void> dispose() async => disposed = true;
+}
+
 /// In-memory profile API.
 class FakeProfileApi implements ProfileApi {
   Uint8List? avatarPng;
@@ -121,8 +180,8 @@ class FakeProfileApi implements ProfileApi {
   Future<Uint8List?> avatar() async => avatarPng;
 }
 
-class ServerRecording {
-  ServerRecording(this.req);
+class FakeServerUpload {
+  FakeServerUpload(this.req);
   final InitRequest req;
   final Map<int, Uint8List> chunks = {};
   String status = 'INIT';
@@ -131,7 +190,7 @@ class ServerRecording {
 /// Behaves like the real upload API: verifies chunk hashes, reports missing chunks and
 /// checks the whole-file hash on complete.
 class FakeUploadApi implements UploadApi {
-  final Map<String, ServerRecording> server = {};
+  final Map<String, FakeServerUpload> server = {};
   bool networkDown = false;
   bool storageFull = false;
   int failPutsWith500 = 0;
@@ -155,7 +214,7 @@ class FakeUploadApi implements UploadApi {
       );
     }
     expect(r.totalChunks == (r.fileSize + kChunkSize - 1) ~/ kChunkSize, 'totalChunks');
-    final s = server.putIfAbsent(r.recordingId, () => ServerRecording(r));
+    final s = server.putIfAbsent(r.recordingId, () => FakeServerUpload(r));
     final all = List<int>.generate(r.totalChunks, (i) => i);
     final have = s.status == 'INIT' ? (s.chunks.keys.toList()..sort()) : all;
     return InitResult(
@@ -230,6 +289,8 @@ Future<AppServices> testServices(
   FakeAuthApi? auth,
   FakeUploadApi? upload,
   FakeProfileApi? profile,
+  FakeMyRecordingsApi? mine,
+  Playback Function()? newPlayback,
   Vault? vault,
   DesktopTestPlatform? platform,
 }) => AppServices.create(
@@ -240,6 +301,8 @@ Future<AppServices> testServices(
   authApi: auth ?? FakeAuthApi(),
   uploadApi: upload ?? FakeUploadApi(),
   profileApi: profile ?? FakeProfileApi(),
+  myRecordingsApi: mine ?? FakeMyRecordingsApi(),
+  newPlayback: newPlayback ?? FakePlayback.new,
   watchConnectivity: false,
 );
 

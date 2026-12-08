@@ -278,6 +278,42 @@ describe('wh24-send: audio attachment (flag on)', () => {
   });
 });
 
+describe('wh24-send: card with the recording inside (cardFileField)', () => {
+  it('creates one multipart card carrying the decrypted audio, then DONE', async () => {
+    const { id, audio } = await uploaded(120_000);
+    const s = parseWh24Settings(
+      {
+        NODE_ENV: 'test',
+        WH24_AUTH_MODE: 'apikey',
+        WORKHUB24_API_BASE_URL: mock.baseUrl,
+        WORKHUB24_WORKFLOW_ID: 'w1',
+        WH24_ALERT_WORKFLOW_ID: 'walert',
+        WH24_ATTACH_AUDIO: 'true',
+      },
+      testWh24File({ cardFileField: 'callRecordingForMP3', attachment: null }),
+    );
+    const fileClient = new Wh24Client(mock.baseUrl, s.file, new ApiKeyAuth('test-key'));
+    const h = harness({
+      client: fileClient,
+      cardWithFile: true,
+      cardTemplate: { title: '{{phoneNumber}} · {{callType}}' },
+      attachment: { keyring, dataDir },
+    });
+    expect(await h.processor.process(id)).toBe('done');
+    const cards = mock.multipartCardsFor('w1');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.fields.title).toBe('0771234551 · Customer call');
+    expect(cards[0]!.files.callRecordingForMP3!.bytes.equals(audio)).toBe(true);
+    expect(mock.requests.filter((r) => r.path.endsWith('/files'))).toHaveLength(0);
+    const r = await rec(id);
+    expect(r.status).toBe('DONE');
+    expect(r.wh24CardId).toBe('card-1');
+    // A second run creates nothing new.
+    expect(await h.processor.process(id)).toBe('skipped');
+    expect(mock.multipartCardsFor('w1')).toHaveLength(1);
+  });
+});
+
 describe('wh24-send through pg-boss', () => {
   let boss: PgBoss;
   beforeAll(async () => {

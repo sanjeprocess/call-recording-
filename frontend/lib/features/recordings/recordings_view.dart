@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../core/api/backend_api.dart';
 import '../../core/platform/native_platform.dart';
 import '../../core/util/ids.dart';
 import 'recording.dart';
+import 'recording_player.dart';
 import 'recordings_controller.dart';
 
 /// VIEW: recorded calls with their upload status. Pull down to sync now.
@@ -13,7 +15,14 @@ class RecordingsView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(recordingsControllerProvider);
+    final local = ref.watch(recordingsControllerProvider);
+    // Recordings already on the server that are no longer in this phone's list
+    // (e.g. after reinstalling or signing in on a new phone).
+    final localIds = {for (final r in local) r.id};
+    final server = (ref.watch(serverRecordingsProvider).value ?? const <ServerRecording>[]).where(
+      (r) => !localIds.contains(r.id),
+    );
+    final items = <Object>[...local, ...server]..sort((a, b) => _startOf(b).compareTo(_startOf(a)));
     final saving = ref.watch(savingCountProvider).value ?? 0;
     final controller = ref.read(recordingsControllerProvider.notifier);
     final list = RefreshIndicator(
@@ -28,7 +37,11 @@ class RecordingsView extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: items.length,
               separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-              itemBuilder: (context, i) => _RecordingTile(items[i]),
+              itemBuilder: (context, i) => switch (items[i]) {
+                final LocalRecording r => _RecordingTile(r),
+                final ServerRecording r => _ServerTile(r),
+                _ => const SizedBox.shrink(),
+              },
             ),
     );
     if (saving == 0) return list;
@@ -50,6 +63,12 @@ class RecordingsView extends ConsumerWidget {
     );
   }
 }
+
+DateTime _startOf(Object r) => switch (r) {
+  final LocalRecording x => x.startTime,
+  final ServerRecording x => x.startTime ?? x.uploadedAt ?? DateTime(2000),
+  _ => DateTime(2000),
+};
 
 class _Empty extends StatelessWidget {
   const _Empty();
@@ -213,11 +232,103 @@ class _Details extends ConsumerWidget {
               label: const Text('Retry upload'),
             ),
           ],
+          if (live.status == SyncStatus.uploaded) ...[
+            const SizedBox(height: 16),
+            RecordingPlayer(id: live.id, mimeType: live.mimeType),
+          ],
           const SizedBox(height: 8),
           Text(
             live.status == SyncStatus.uploaded
                 ? 'Stored securely on the server. The copy on this device was deleted.'
                 : 'Encrypted on this device until it is uploaded.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A recording that exists only on the server (not in this phone's list).
+class _ServerTile extends StatelessWidget {
+  const _ServerTile(this.r);
+  final ServerRecording r;
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = r.direction == CallDirection.incoming;
+    final when = r.startTime ?? r.uploadedAt;
+    return ListTile(
+      key: Key('srv_${r.id}'),
+      leading: CircleAvatar(child: Icon(incoming ? Icons.call_received : Icons.call_made)),
+      title: Text(r.contactName ?? r.phoneMasked ?? 'Unknown number'),
+      subtitle: Text(
+        [
+          r.direction.label,
+          if (when != null) formatWhen(when),
+          formatDuration(r.durationSec),
+        ].join('  •  '),
+      ),
+      trailing: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_done_outlined, size: 16, color: AcornColors.success),
+          SizedBox(width: 4),
+          Text(
+            'Uploaded',
+            style: TextStyle(color: AcornColors.success, fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+        ],
+      ),
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => _ServerDetails(r),
+      ),
+    );
+  }
+}
+
+class _ServerDetails extends StatelessWidget {
+  const _ServerDetails(this.r);
+  final ServerRecording r;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final when = r.startTime ?? r.uploadedAt;
+    Widget row(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(k, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+          Expanded(child: Text(v)),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            r.contactName ?? r.phoneMasked ?? 'Unknown number',
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          row('Type', r.direction.label),
+          if (when != null) row('When', formatWhen(when)),
+          row('Duration', formatDuration(r.durationSec)),
+          row('Size', '${(r.fileSize / 1024 / 1024).toStringAsFixed(2)} MB'),
+          const SizedBox(height: 16),
+          RecordingPlayer(id: r.id, mimeType: r.mimeType),
+          const SizedBox(height: 8),
+          Text(
+            'Stored securely on the server. Only you can play your recordings.',
             style: theme.textTheme.bodySmall,
           ),
         ],

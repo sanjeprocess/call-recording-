@@ -80,11 +80,23 @@ export class MockWh24 {
     return { status: 404, json: { error: 'not found' } };
   }
 
-  /** Card-creation requests to a workflow (parsed JSON bodies). */
+  /** Card-creation requests to a workflow sent as JSON (parsed bodies). */
   cardsFor(workflowId: string): Record<string, unknown>[] {
     return this.requests
       .filter((r) => r.method === 'POST' && r.path === `/api/wf/${workflowId}/cards`)
+      .filter((r) => !String(r.headers['content-type']).startsWith('multipart/'))
       .map((r) => JSON.parse(r.body.toString('utf8')) as Record<string, unknown>);
+  }
+
+  /** Card-creation requests sent as multipart: text fields plus file parts. */
+  multipartCardsFor(workflowId: string): {
+    fields: Record<string, string>;
+    files: Record<string, { filename: string; type: string; bytes: Buffer }>;
+  }[] {
+    return this.requests
+      .filter((r) => r.method === 'POST' && r.path === `/api/wf/${workflowId}/cards`)
+      .filter((r) => String(r.headers['content-type']).startsWith('multipart/'))
+      .map((r) => parseMultipart(r.body, String(r.headers['content-type'])));
   }
 
   reset(): void {
@@ -98,11 +110,13 @@ export class MockWh24 {
 
   async stop(): Promise<void> {
     await new Promise<void>((resolve) => {
-      if (this.#server)
+      if (this.#server) {
         this.#server.close(() => {
           resolve();
         });
-      else resolve();
+        // Keep-alive sockets from fetch would otherwise hold close() (and jest) open.
+        this.#server.closeAllConnections();
+      } else resolve();
     });
   }
 }
@@ -130,4 +144,34 @@ export function testWh24File(overrides: Record<string, unknown> = {}): Record<st
     },
     ...overrides,
   };
+}
+
+/** Minimal multipart/form-data parser for test assertions. */
+export function parseMultipart(body: Buffer, contentType: string) {
+  const boundary = /boundary=(.+)$/.exec(contentType)![1]!;
+  const fields: Record<string, string> = {};
+  const files: Record<string, { filename: string; type: string; bytes: Buffer }> = {};
+  const sep = Buffer.from(`--${boundary}`);
+  let pos = body.indexOf(sep);
+  for (;;) {
+    const start = pos + sep.length;
+    if (body.subarray(start, start + 2).toString() === '--') break;
+    const headEnd = body.indexOf('\r\n\r\n', start);
+    const head = body.subarray(start + 2, headEnd).toString('latin1');
+    const next = body.indexOf(sep, headEnd);
+    const content = body.subarray(headEnd + 4, next - 2);
+    const name = /name="([^"]+)"/.exec(head)![1]!;
+    const filename = /filename="([^"]+)"/.exec(head)?.[1];
+    if (filename) {
+      files[name] = {
+        filename,
+        type: /Content-Type: (.+)/i.exec(head)?.[1]?.trim() ?? '',
+        bytes: content,
+      };
+    } else {
+      fields[name] = content.toString('utf8');
+    }
+    pos = next;
+  }
+  return { fields, files };
 }

@@ -29,6 +29,12 @@ export interface Wh24Api {
   createCard(workflowId: string, template: Template, vars: Vars): Promise<string>;
   findCardByRecordingId(recordingId: string): Promise<string | null>;
   uploadAttachment(cardId: string, file: AttachmentFile, vars: Vars): Promise<void>;
+  createCardWithFile(
+    workflowId: string,
+    template: Template,
+    vars: Vars,
+    file: AttachmentFile,
+  ): Promise<string>;
 }
 
 export interface Wh24SendDeps {
@@ -40,6 +46,8 @@ export interface Wh24SendDeps {
   cardTemplate: Template;
   publicBaseUrl: string;
   dedupLookup: boolean;
+  /** Config cardFileField: create the card and upload the recording in one multipart request. */
+  cardWithFile?: boolean;
   /** Present only when WH24_ATTACH_AUDIO=true (the worker then needs the master keys). */
   attachment?: { keyring: Keyring; dataDir: string } | undefined;
   /** Enqueue the next attempt. `attempt` = number of failures so far. */
@@ -81,6 +89,7 @@ export class Wh24SendProcessor {
       phoneNumber: rec.phoneNumber,
       phoneMasked: rec.phoneNumber ? maskPhone(rec.phoneNumber) : null,
       direction: rec.direction,
+      callType: rec.direction === 'INCOMING' ? 'Customer call' : 'Agency call',
       startTime: rec.startTime?.toISOString() ?? null,
       durationSec: rec.durationSec,
       contactName: rec.contactName,
@@ -117,8 +126,40 @@ export class Wh24SendProcessor {
     }
   }
 
+  /** Decrypt the stored recording as a stream (never to disk) and hand it to [fn]. */
+  async #withAudio<T>(rec: RecordingRow, fn: (file: AttachmentFile) => Promise<T>): Promise<T> {
+    const att = this.d.attachment;
+    if (!att) throw new Wh24Error('the worker has no access to the recordings', false);
+    if (!rec.filePath || !rec.keyId || !rec.wrappedDataKey) {
+      throw new Wh24Error('recording has no stored file', false);
+    }
+    const dataKey = unwrapDataKey(
+      rec.wrappedDataKey,
+      att.keyring.get(rec.keyId),
+      rec.keyId,
+      rec.id,
+    );
+    const file = await EncryptedFile.open(resolveRecordingPath(att.dataDir, rec.filePath), {
+      dataKey,
+      recordingId: rec.id,
+      expectedSize: rec.fileSize,
+    });
+    try {
+      return await fn({
+        filename: `${rec.id}.${EXT[rec.mimeType] ?? 'bin'}`,
+        mimeType: rec.mimeType,
+        size: rec.fileSize,
+        stream: file.createReadStream(),
+      });
+    } finally {
+      dataKey.fill(0);
+      await file.close();
+    }
+  }
+
   async #cardStep(id: string): Promise<StepResult> {
-    const attach = this.d.attachment !== undefined;
+    // With cardWithFile the recording goes inside the card request: no separate attachment step.
+    const attach = this.d.attachment !== undefined && !this.d.cardWithFile;
     return this.d.db.$transaction(async (tx) => {
       const rec = await this.#lock(tx, id);
       if (typeof rec === 'string') return rec;
@@ -132,11 +173,18 @@ export class Wh24SendProcessor {
       }
       let cardId = this.d.dedupLookup ? await this.d.client.findCardByRecordingId(id) : null;
       if (cardId) this.d.logger.warn({ recordingId: id }, 'existing WorkHub24 card found; reusing');
-      cardId ??= await this.d.client.createCard(
-        this.d.workflowId,
-        this.d.cardTemplate,
-        this.#vars(rec),
-      );
+      if (!cardId) {
+        cardId = this.d.cardWithFile
+          ? await this.#withAudio(rec, (file) =>
+              this.d.client.createCardWithFile(
+                this.d.workflowId,
+                this.d.cardTemplate,
+                this.#vars(rec),
+                file,
+              ),
+            )
+          : await this.d.client.createCard(this.d.workflowId, this.d.cardTemplate, this.#vars(rec));
+      }
       await tx.recording.update({
         where: { id },
         data: { wh24CardId: cardId, status: attach ? 'SENT_TO_WH24' : 'DONE', lastError: null },
@@ -153,30 +201,10 @@ export class Wh24SendProcessor {
       const rec = await this.#lock(tx, id);
       if (typeof rec === 'string') return rec;
       if (rec.status !== 'SENT_TO_WH24' || !rec.wh24CardId) return 'skipped';
-      if (!rec.filePath || !rec.keyId || !rec.wrappedDataKey) {
-        throw new Wh24Error('recording has no stored file', false);
-      }
-      const dataKey = unwrapDataKey(rec.wrappedDataKey, att.keyring.get(rec.keyId), rec.keyId, id);
-      const file = await EncryptedFile.open(resolveRecordingPath(att.dataDir, rec.filePath), {
-        dataKey,
-        recordingId: id,
-        expectedSize: rec.fileSize,
-      });
-      try {
-        await this.d.client.uploadAttachment(
-          rec.wh24CardId,
-          {
-            filename: `${id}.${EXT[rec.mimeType] ?? 'bin'}`,
-            mimeType: rec.mimeType,
-            size: rec.fileSize,
-            stream: file.createReadStream(),
-          },
-          this.#vars(rec),
-        );
-      } finally {
-        dataKey.fill(0);
-        await file.close();
-      }
+      const cardId = rec.wh24CardId;
+      await this.#withAudio(rec, (file) =>
+        this.d.client.uploadAttachment(cardId, file, this.#vars(rec)),
+      );
       await tx.recording.update({ where: { id }, data: { status: 'DONE', lastError: null } });
       this.d.logger.info({ recordingId: id }, 'WorkHub24 attachment uploaded');
       return 'done';
