@@ -13,6 +13,7 @@ Future<void> bootstrap(
   AppConfig config,
   NativePlatform platform, {
   Widget Function(BuildContext)? devTools,
+  Widget Function(Widget)? wrapApp,
 }) async {
   final services = await AppServices.create(config: config, platform: platform);
   runApp(
@@ -20,6 +21,7 @@ Future<void> bootstrap(
       overrides: [
         servicesProvider.overrideWithValue(services),
         if (devTools != null) devToolsProvider.overrideWithValue(devTools),
+        if (wrapApp != null) appWrapperProvider.overrideWithValue(wrapApp),
       ],
       child: const CallSyncApp(),
     ),

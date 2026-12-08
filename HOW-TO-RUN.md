@@ -35,6 +35,11 @@ Type a password of **at least 12 characters**. The typing is hidden; that's norm
 want hot reload while changing code.)
 The first build takes a few minutes; then the app window opens.
 
+The app opens in **phone view**: a phone-shaped window showing the app at a real phone
+screen size (390 × 844) with a status bar, sized to fit your screen. Use the mouse like a
+finger: click to tap, and drag to scroll or pull down to refresh. For a normal desktop window,
+run `run-windows.bat --dart-define=PHONE_VIEW=false`.
+
 **Step 4.** In the app, sign in as the **agent** (`agent@test.local`). You'll see **Awaiting
 approval**: a new device always needs an admin's OK.
 

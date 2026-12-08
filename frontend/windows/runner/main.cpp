@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -24,10 +26,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
+  // Laptop test mode: open a phone-shaped window that fits the screen (any display
+  // scaling). The app inside is drawn at a real phone size by lib/dev/phone_frame.dart.
+  RECT work;
+  ::SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
+  const HMONITOR monitor =
+      ::MonitorFromPoint({work.left, work.top}, MONITOR_DEFAULTTOPRIMARY);
+  const double scale = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
+  const int available =
+      static_cast<int>((work.bottom - work.top) / scale) - 20;
+  const int height = std::min(900, available);
+  const int width = height * 52 / 100;
+
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"call_sync_app", origin, size)) {
+  Win32Window::Point origin(20, 10);
+  Win32Window::Size size(width, height);
+  if (!window.Create(L"Call Sync - phone test", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

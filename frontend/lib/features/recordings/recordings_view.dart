@@ -37,7 +37,10 @@ class RecordingsView extends ConsumerWidget {
       children: [
         const ListTile(
           key: Key('savingRecording'),
-          leading: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          leading: SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
           title: Text('Saving recording…'),
           subtitle: Text('Encrypting on this phone'),
         ),

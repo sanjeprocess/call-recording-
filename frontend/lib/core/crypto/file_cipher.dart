@@ -77,13 +77,8 @@ class FileCipher {
   }) {
     final key = _keyBytes;
     return Isolate.run(() async {
-      final bytes = await FileCipher(key)._readPlainRangeHere(
-        path,
-        recordingId,
-        start,
-        length,
-        expectedSize: expectedSize,
-      );
+      final bytes = await FileCipher(key)
+          ._readPlainRangeHere(path, recordingId, start, length, expectedSize: expectedSize);
       return (bytes: bytes, sha256: await sha256Hex(bytes));
     });
   }
@@ -149,13 +144,9 @@ class FileCipher {
   }) {
     final key = _keyBytes;
     return Isolate.run(
-      () => FileCipher(key)._readPlainRangeHere(
-        path,
-        recordingId,
-        start,
-        length,
-        expectedSize: expectedSize,
-      ),
+      () =>
+          FileCipher(key)
+              ._readPlainRangeHere(path, recordingId, start, length, expectedSize: expectedSize),
     );
   }
 

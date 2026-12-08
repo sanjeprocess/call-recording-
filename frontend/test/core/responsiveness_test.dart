@@ -30,8 +30,18 @@ void main() {
     });
 
     final total = Stopwatch()..start();
-    final enc = await cipher.encryptFile(src: src.path, dst: '${dir.path}/c.enc', recordingId: 'id-1');
-    final chunk = await cipher.readChunk('${dir.path}/c.enc', 'id-1', 0, 5 * 1024 * 1024, expectedSize: n);
+    final enc = await cipher.encryptFile(
+      src: src.path,
+      dst: '${dir.path}/c.enc',
+      recordingId: 'id-1',
+    );
+    final chunk = await cipher.readChunk(
+      '${dir.path}/c.enc',
+      'id-1',
+      0,
+      5 * 1024 * 1024,
+      expectedSize: n,
+    );
     total.stop();
     ticker.cancel();
 
@@ -39,7 +49,9 @@ void main() {
     expect(chunk.bytes.length, 5 * 1024 * 1024);
     expect(chunk.sha256, await sha256Hex(chunk.bytes));
     // ignore: avoid_print
-    print('work took ${total.elapsedMilliseconds} ms; longest UI-thread pause ${worst.inMilliseconds} ms');
+    print(
+      'work took ${total.elapsedMilliseconds} ms; longest UI-thread pause ${worst.inMilliseconds} ms',
+    );
     expect(worst, lessThan(const Duration(milliseconds: 300)));
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
