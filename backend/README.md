@@ -10,9 +10,18 @@ WorkHub24 cards with a secure `/r/:id` viewer link. Single EC2 host, docker-comp
 
 ## Android app notes
 
-### Device approval
+### Device approval (optional)
 
-Every new phone must be approved by an admin before it can upload.
+By default (`REQUIRE_DEVICE_APPROVAL=false`), a new phone can upload straight after sign-in. Every
+device is still audited and can be revoked; to block a person completely, deactivate their
+account. With `REQUIRE_DEVICE_APPROVAL=true`, every new phone must be approved by an admin first,
+and the following applies.
+
+### Incoming calls
+
+Outgoing calls placed from the app are always recorded. **Incoming calls are recorded only when
+the user presses Record call** on the call screen, either while it rings or after answering.
+Calls without it are not kept or uploaded.
 
 - Logging in on a phone the server has not seen before returns
   `403 {"error":{"code":"DEVICE_PENDING_APPROVAL"}}`. **No tokens are issued** until an admin

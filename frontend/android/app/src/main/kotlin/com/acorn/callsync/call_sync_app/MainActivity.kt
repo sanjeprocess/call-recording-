@@ -52,6 +52,12 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                // Incoming call: the user pressed Record. The recorder-folder watcher keeps
+                // recordings of incoming calls only when this was set.
+                "keepRecording" -> {
+                    calls?.keepCurrentCall()
+                    result.success(null)
+                }
                 "hasPermissions" -> result.success(hasAll())
                 "requestPermissions" -> {
                     if (hasAll()) {
@@ -122,6 +128,13 @@ private class CallStateWatcher(
         outgoingNumber = number
     }
 
+    /** Record was pressed during the current incoming call. */
+    private var keep = false
+
+    fun keepCurrentCall() {
+        keep = true
+    }
+
     fun start() {
         if (callback != null || tm == null) return
         if (activity.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
@@ -172,8 +185,13 @@ private class CallStateWatcher(
                 // The other party's number is only known for calls placed from this app.
                 "number" to if (direction == "outgoing") outgoingNumber else null,
                 "at" to System.currentTimeMillis(),
+                // Outgoing calls are always kept; incoming ones only after Record.
+                "keep" to (direction == "outgoing" || keep),
             ),
         )
-        if (phase == "ended") outgoingNumber = null
+        if (phase == "ended") {
+            outgoingNumber = null
+            keep = false
+        }
     }
 }

@@ -8,7 +8,14 @@ import '../../core/util/ids.dart';
 
 /// CONTROLLER state for the live call screen.
 class CallUiState {
-  const CallUiState({this.phase, this.direction, this.number, this.startedAt, this.error});
+  const CallUiState({
+    this.phase,
+    this.direction,
+    this.number,
+    this.startedAt,
+    this.error,
+    this.recordPressed = false,
+  });
 
   /// null = no call.
   final CallPhase? phase;
@@ -17,8 +24,17 @@ class CallUiState {
   final DateTime? startedAt;
   final String? error;
 
+  /// Incoming calls only: the user pressed Record.
+  final bool recordPressed;
+
   bool get inCall => phase == CallPhase.ringing || phase == CallPhase.active;
-  bool get recording => phase == CallPhase.active;
+  bool get incoming => direction == CallDirection.incoming;
+
+  /// Outgoing calls record automatically; incoming calls once Record is pressed.
+  bool get recording => phase == CallPhase.active && (!incoming || recordPressed);
+
+  /// Show the Record button: an incoming call that isn't being recorded yet.
+  bool get canStartRecording => inCall && incoming && !recordPressed;
 }
 
 /// Places calls and follows call state from the platform (incoming and outgoing).
@@ -41,7 +57,10 @@ class CallController extends Notifier<CallUiState> {
         phase: e.phase,
         direction: e.direction,
         number: e.number ?? state.number,
-        startedAt: e.phase == CallPhase.active ? (state.recording ? state.startedAt : e.at) : null,
+        startedAt: e.phase == CallPhase.active
+            ? (state.phase == CallPhase.active ? state.startedAt : e.at)
+            : null,
+        recordPressed: state.recordPressed,
       ),
     };
   }
@@ -57,6 +76,19 @@ class CallController extends Notifier<CallUiState> {
     } catch (e) {
       return 'Could not start the call';
     }
+  }
+
+  /// Record button on an incoming call.
+  Future<void> record() async {
+    if (!state.canStartRecording) return;
+    state = CallUiState(
+      phase: state.phase,
+      direction: state.direction,
+      number: state.number,
+      startedAt: state.startedAt,
+      recordPressed: true,
+    );
+    await _platform.startRecording();
   }
 
   bool get canEndCall => _platform.canEndCall;

@@ -78,7 +78,9 @@ class _InCallViewState extends ConsumerState<InCallView> {
               ),
               const SizedBox(height: 8),
               Text(
-                call.recording ? _clock(elapsed) : (incoming ? 'Ringing…' : 'Connecting…'),
+                call.phase == CallPhase.active
+                    ? _clock(elapsed)
+                    : (incoming ? 'Ringing…' : 'Connecting…'),
                 key: const Key('callStatus'),
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -88,11 +90,31 @@ class _InCallViewState extends ConsumerState<InCallView> {
               RecordingWaveform(active: call.recording, color: AcornColors.recording),
               const SizedBox(height: 12),
               Text(
-                call.recording
-                    ? 'This call is being recorded'
-                    : 'Recording starts when the call connects',
+                switch (call) {
+                  _ when call.recording => 'This call is being recorded',
+                  _ when call.incoming && call.recordPressed => 'Recording starts when you answer',
+                  _ when call.incoming => 'Not recording. Tap Record to record this call.',
+                  _ => 'Recording starts when the call connects',
+                },
+                key: const Key('recordingHint'),
+                textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
+              if (call.canStartRecording) ...[
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const Key('recordButton'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AcornColors.recording,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(200, 52),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: controller.record,
+                  icon: const Icon(Icons.fiber_manual_record),
+                  label: const Text('Record call'),
+                ),
+              ],
               const Spacer(),
               if (controller.canEndCall)
                 SizedBox(

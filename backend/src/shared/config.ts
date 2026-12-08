@@ -34,6 +34,15 @@ const envSchema = z
     TMP_CHUNK_MAX_AGE_HOURS: z.coerce.number().int().min(1).max(168).default(6),
     RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
     JWT_PRIVATE_KEY_FILE: absolutePath.default('/run/secrets/jwt_private.pem'),
+    /**
+     * true: a new phone must be approved by an admin before it can upload.
+     * false (default): a phone can be used straight after sign-in (still audited, still
+     * revocable; to block a person, deactivate their account).
+     */
+    REQUIRE_DEVICE_APPROVAL: z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
     /** Directory of <keyId>.key master key files (mounted read-only). */
     MASTER_KEYS_DIR: absolutePath.default('/run/secrets/keys'),
     /** Key used to wrap new data keys. */

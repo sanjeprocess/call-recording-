@@ -22,6 +22,11 @@ class AndroidNativePlatform implements NativePlatform {
   Future<void> placeCall(String number) =>
       _methods.invokeMethod<void>('placeCall', {'number': number});
 
+  /// Marks the current incoming call to be kept: the recorder-folder watcher (PLAN phase 5)
+  /// imports recordings of incoming calls only when Record was pressed.
+  @override
+  Future<void> startRecording() => _methods.invokeMethod<void>('keepRecording');
+
   @override
   bool get canEndCall => false;
 

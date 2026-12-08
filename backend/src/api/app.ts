@@ -69,7 +69,12 @@ export function createApp(deps: AppDeps): Express {
   app.use(healthRouter(deps.checks));
 
   const requireAuth = requireBearer(deps.db, deps.tokens);
-  const authService = new AuthService(deps.db, deps.tokens);
+  const authService = new AuthService(
+    deps.db,
+    deps.tokens,
+    undefined,
+    config.REQUIRE_DEVICE_APPROVAL,
+  );
   app.use(authRouter(authService, requireAuth));
 
   const uploads = new UploadService({

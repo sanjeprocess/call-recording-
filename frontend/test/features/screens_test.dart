@@ -124,7 +124,7 @@ void main() {
     await stop(t);
   });
 
-  testWidgets('an incoming (simulated) call opens the live call screen by itself', (t) async {
+  testWidgets('an incoming call opens the call screen; it records only after Record', (t) async {
     await vault.write(VaultKeys.refreshToken, 'stored-refresh');
     await pumpApp(t);
     await t.pump(const Duration(milliseconds: 300));
@@ -134,8 +134,19 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('Incoming call'), findsOneWidget);
     expect(find.text('Ringing…'), findsOneWidget);
-    await t.pump(const Duration(seconds: 3));
+    // Not recording yet: the Record button is offered.
+    expect(find.byKey(const Key('recordButton')), findsOneWidget);
+    expect(find.text('Not recording. Tap Record to record this call.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3)); // answered
+    expect(find.text('REC'), findsNothing);
+    expect(t.widget<RecordingWaveform>(find.byType(RecordingWaveform)).active, isFalse);
+
+    await t.tap(find.byKey(const Key('recordButton')));
+    await t.pump();
     expect(find.text('REC'), findsOneWidget);
+    expect(find.text('This call is being recorded'), findsOneWidget);
+    expect(find.byKey(const Key('recordButton')), findsNothing);
+    expect(t.widget<RecordingWaveform>(find.byType(RecordingWaveform)).active, isTrue);
     // Ends the call at once; writing the recording (real file IO) is not awaited here.
     unawaited(platform.endCall());
     await t.pump();

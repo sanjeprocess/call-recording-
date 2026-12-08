@@ -53,12 +53,13 @@ screen size (390 × 844) with a status bar, sized to fit your screen. Use the mo
 finger: click to tap, and drag to scroll or pull down to refresh. For a normal desktop window,
 run `run-windows.bat --dart-define=PHONE_VIEW=false`.
 
-**Step 4.** In the app, sign in as the **agent** (`agent@test.local`). You'll see **Awaiting
-approval**: a new device always needs an admin's OK.
+**Step 4.** In the app, sign in as the **agent** (`agent@test.local`). You go straight in: new
+devices don't need an admin's approval.
 
-**Step 5.** Double-click `backend\dev\approve-device.bat`. Sign in as the **admin**, then type
-`all` (or the number shown). Within 30 seconds the app signs in by itself, or press **Check
-again**.
+**Step 5 (only if approval is switched on).** With `REQUIRE_DEVICE_APPROVAL=true` in
+`%USERPROFILE%\.callsync-dev\local.env` (then run `start.bat` again), a new device shows
+**Awaiting approval**. Double-click `backend\dev\approve-device.bat`, sign in as the **admin**
+and type `all`.
 
 ## Part 3: try it
 
@@ -69,7 +70,12 @@ again**.
 - On **Calls** you'll see "Saving recording…", then the call with **Uploaded ✓**.
 
 **Step 7. Incoming call:** open **Settings → Developer → Simulate incoming**. The call screen
-opens by itself.
+opens by itself and shows **Record call**.
+
+- Incoming calls are recorded **only if you press Record call**, either while it rings or after
+  you answer. Then you see **REC** and the sound wave.
+- If you don't press it, the call isn't recorded or uploaded.
+- Outgoing calls from the Dialer are always recorded.
 
 **Step 8. Offline and resume:**
 
@@ -99,5 +105,5 @@ Then open `https://localhost/r/<recording id>` and press play.
 | `Target file "lib/main_dev.dart" not found` | You ran Flutter in the wrong folder. Use `frontend\run-windows.bat`. |
 | "Please enable Developer Mode" | One-time setup, step 2. |
 | App says "Cannot reach the server" | Start the backend (step 1) and check <https://localhost/health>. |
-| App stays on "Awaiting approval" | Run `approve-device.bat` (step 5). |
+| App stays on "Awaiting approval" | Approval is switched on: run `approve-device.bat` (step 5). |
 | Upload says "Server storage full" | Free some space on C: (the server needs at least 10% free). |

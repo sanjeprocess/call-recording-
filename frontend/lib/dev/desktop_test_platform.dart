@@ -59,9 +59,19 @@ class DesktopTestPlatform implements NativePlatform {
     await Future<void>.delayed(Duration(milliseconds: ringMs));
     if (!identical(_active, call)) return; // ended while ringing
     call.answeredAt = DateTime.now();
+    // Outgoing calls record automatically; incoming ones only after Record is pressed.
+    if (dir == CallDirection.outgoing || call.recordPressed) call.recordFrom = call.answeredAt;
     _calls.add(
       CallEvent(phase: CallPhase.active, direction: dir, number: number, at: call.answeredAt!),
     );
+  }
+
+  @override
+  Future<void> startRecording() async {
+    final call = _active;
+    if (call == null) return;
+    call.recordPressed = true;
+    if (call.answeredAt != null) call.recordFrom ??= DateTime.now();
   }
 
   @override
@@ -73,16 +83,16 @@ class DesktopTestPlatform implements NativePlatform {
     _calls.add(
       CallEvent(phase: CallPhase.ended, direction: call.direction, number: call.number, at: end),
     );
-    final answered = call.answeredAt;
-    if (answered == null) return; // never connected: nothing recorded
+    final from = call.recordFrom;
+    if (from == null) return; // never connected, or an incoming call nobody chose to record
     final path = await _writeAudio();
     _recordings.add(
       CapturedRecording(
         path: path,
         mimeType: _mimeFor(path),
         direction: call.direction,
-        startTime: answered,
-        durationSec: end.difference(answered).inSeconds.clamp(1, 86400),
+        startTime: from,
+        durationSec: end.difference(from).inSeconds.clamp(1, 86400),
         phoneNumber: call.number,
       ),
     );
@@ -126,4 +136,10 @@ class _Call {
   final String number;
   final CallDirection direction;
   DateTime? answeredAt;
+
+  /// Incoming calls: the user pressed Record.
+  bool recordPressed = false;
+
+  /// When recording started (null = not recorded).
+  DateTime? recordFrom;
 }

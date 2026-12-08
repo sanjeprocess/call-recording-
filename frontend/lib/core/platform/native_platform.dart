@@ -55,6 +55,10 @@ abstract interface class NativePlatform {
   /// Start an outgoing call to [number] through the phone's dialer, which records it.
   Future<void> placeCall(String number);
 
+  /// Incoming calls are recorded only when the user presses Record (outgoing calls are
+  /// always recorded). Pressing it while ringing records from the moment it is answered.
+  Future<void> startRecording();
+
   /// End the current call, if the platform can (only the simulated one can).
   Future<void> endCall();
 

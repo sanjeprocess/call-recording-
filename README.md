@@ -17,5 +17,4 @@ these in order:
 
 1. `backend\dev\start.bat`
 2. `backend\dev\create-user.bat` (once for an ADMIN, once for an AGENT)
-3. `frontend\run-windows-fast.bat`
-4. `backend\dev\approve-device.bat`
+3. `frontend\build-web.bat` (Chrome), or `frontend\run-windows-fast.bat` (Windows app)

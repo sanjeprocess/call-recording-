@@ -78,6 +78,32 @@ void main() {
     expect(server.assembled(r.id), File('assets/dev/sample_call.m4a').readAsBytesSync());
   });
 
+  test('an incoming call is recorded only when Record was pressed', () async {
+    final platform = s.platform as DesktopTestPlatform;
+    s.capture.start();
+
+    // 1) Not pressed: the call ends and nothing is recorded.
+    await platform.simulateIncoming('0112345678'); // returns once answered
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await platform.endCall();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(s.recordings.all(), isEmpty);
+
+    // 2) Pressed while ringing: recorded from the moment it is answered.
+    final inserted = s.recordings.changes.first;
+    final ringing = platform.simulateIncoming('0112345678');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await platform.startRecording();
+    await ringing;
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await platform.endCall();
+    await inserted.timeout(const Duration(seconds: 20));
+    final r = s.recordings.all().single;
+    expect(r.direction, CallDirection.incoming);
+    expect(r.phoneNumber, '0112345678');
+    expect(r.durationSec, greaterThanOrEqualTo(1));
+  });
+
   test('multi-chunk upload resumes from the chunks the server already has', () async {
     final data = bytes(2 * kChunkSize + 777);
     final r = await captureFile(data);

@@ -18,7 +18,7 @@ const queue = new FakeQueue();
 beforeAll(async () => {
   db = testDb();
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'callsync-admin-'));
-  app = buildApp(db, { config: { DATA_DIR: dataDir }, queue }).app;
+  app = buildApp(db, { config: { DATA_DIR: dataDir, REQUIRE_DEVICE_APPROVAL: 'true' }, queue }).app;
 });
 afterAll(async () => {
   await db.$disconnect();

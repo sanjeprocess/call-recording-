@@ -40,6 +40,8 @@ export class AuthService {
     private readonly db: Db,
     private readonly tokens: TokenService,
     private readonly now: () => Date = () => new Date(),
+    /** REQUIRE_DEVICE_APPROVAL: new phones wait for an admin before they can upload. */
+    private readonly requireDeviceApproval = false,
   ) {}
 
   async login(
@@ -100,15 +102,15 @@ export class AuthService {
       where: { agentId_deviceId: { agentId: agent.id, deviceId: input.deviceId } },
     });
     if (!device) {
-      // Mobile devices always need admin approval. Web sessions of privileged
-      // users are auto-approved (still revocable, still audited).
+      // Phones need admin approval only when REQUIRE_DEVICE_APPROVAL is on. Web sessions of
+      // privileged users are always active. Either way: audited and revocable.
       device = await this.db.device.create({
         data: {
           agentId: agent.id,
           deviceId: input.deviceId,
           model: input.deviceModel,
           kind,
-          status: kind === 'WEB' ? 'ACTIVE' : 'PENDING_APPROVAL',
+          status: kind === 'MOBILE' && this.requireDeviceApproval ? 'PENDING_APPROVAL' : 'ACTIVE',
         },
       });
       await writeAudit(this.db, {

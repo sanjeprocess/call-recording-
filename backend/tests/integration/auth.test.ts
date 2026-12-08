@@ -18,7 +18,8 @@ let app: Express;
 
 beforeAll(() => {
   db = testDb();
-  app = buildApp(db).app;
+  // These tests cover the device-approval flow, so approval is on here.
+  app = buildApp(db, { config: { REQUIRE_DEVICE_APPROVAL: 'true' } }).app;
 });
 afterAll(async () => {
   await db.$disconnect();
@@ -209,5 +210,29 @@ describe('device binding + revocation', () => {
   it('rejects missing or malformed bearer tokens', async () => {
     expect((await request(app).get('/auth/me')).status).toBe(401);
     expect((await me('garbage')).status).toBe(401);
+  });
+});
+
+describe('REQUIRE_DEVICE_APPROVAL=false (the default)', () => {
+  it('lets a new phone sign in straight away, audited and still revocable', async () => {
+    const open = buildApp(db).app; // default config: no approval needed
+    const agent = await createAgent(db);
+    const res = await loginAs(open, agent.email, 'brand-new-phone-02');
+    expect(res.status).toBe(200);
+    expect(res.body.accessToken).toBeTruthy();
+    const dev = await db.device.findFirstOrThrow({ where: { agentId: agent.id } });
+    expect(dev.status).toBe('ACTIVE');
+    expect(
+      await db.auditLog.count({ where: { actorId: agent.id, action: 'DEVICE_REGISTERED' } }),
+    ).toBe(1);
+
+    // An admin can still revoke it: the next request gets DEVICE_REVOKED + wipe.
+    await db.device.update({ where: { id: dev.id }, data: { status: 'REVOKED' } });
+    const me = await request(open)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${res.body.accessToken as string}`);
+    expect(me.status).toBe(403);
+    expect(me.body.error).toMatchObject({ code: 'DEVICE_REVOKED', wipe: true });
+    expect((await loginAs(open, agent.email, 'brand-new-phone-02')).status).toBe(403);
   });
 });
