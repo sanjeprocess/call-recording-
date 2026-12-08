@@ -24,8 +24,11 @@ class DialerView extends ConsumerWidget {
   ];
 
   Future<void> _call(BuildContext context, WidgetRef ref) async {
+    final dialer = ref.read(dialerControllerProvider.notifier);
     final number = ref.read(dialerControllerProvider);
     final error = await ref.read(callControllerProvider.notifier).call(number);
+    // The call started: next time the dialer opens empty (no leftover digits).
+    if (error == null) dialer.clear();
     if (error != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
     }

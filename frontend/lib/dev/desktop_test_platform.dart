@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 
 import '../core/platform/native_platform.dart';
@@ -30,7 +31,7 @@ class DesktopTestPlatform implements NativePlatform {
   _Call? _active;
 
   @override
-  Future<String> deviceModel() async => 'Windows test device';
+  Future<String> deviceModel() async => kIsWeb ? 'Browser test device' : 'Windows test device';
 
   @override
   bool get canEndCall => true;

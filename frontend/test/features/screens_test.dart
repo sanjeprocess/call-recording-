@@ -117,6 +117,10 @@ void main() {
     expect(find.text('REC'), findsNothing);
     // Back on the Calls tab, where the new recording appears.
     expect(find.text('Recorded calls'), findsOneWidget);
+    // The dialer starts empty for the next call (no leftover digits).
+    await t.tap(find.byKey(const Key('tabDialer')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Enter number'), findsOneWidget);
     await stop(t);
   });
 
