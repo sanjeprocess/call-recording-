@@ -12,9 +12,10 @@ Phone app (frontend/)                                    Server (backend/)
 Dialer -> Watcher -> Encrypt -> Local cache -> Sync  ==>  nginx -> API -> /data -> worker -> WorkHub24
 ```
 
-Quick start on a laptop:
+**To run both on your laptop, follow [HOW-TO-RUN.md](HOW-TO-RUN.md).** In short, double-click
+these in order:
 
-1. Start the backend from `backend/`:
-   `docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file <local.env> up -d --build --wait`
-2. Start the app: double-click `frontend\run-windows.bat`.
-3. Follow "Test on laptop" in [`frontend/README.md`](frontend/README.md).
+1. `backend\dev\start.bat`
+2. `backend\dev\create-user.bat` (once for an ADMIN, once for an AGENT)
+3. `frontend\run-windows-fast.bat`
+4. `backend\dev\approve-device.bat`

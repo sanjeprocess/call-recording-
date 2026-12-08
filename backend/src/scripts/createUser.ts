@@ -29,15 +29,21 @@ const Args = z.object({
 });
 
 async function readPassword(): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  if (process.stdin.isTTY) {
+  // Undefined (falsy) when stdin is a pipe, despite the boolean type.
+  const tty = process.stdin.isTTY;
+  // Piped input (scripts): no terminal mode and no output stream, so readline can never
+  // echo the password into a console or a CI log.
+  const rl = tty
+    ? createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+    : createInterface({ input: process.stdin, terminal: false });
+  if (tty) {
     const write = rl as unknown as { _writeToOutput: (s: string) => void };
     process.stdout.write('Password: ');
     write._writeToOutput = () => undefined; // hide typed characters
   }
   const line = await new Promise<string>((resolve) => rl.once('line', resolve));
   rl.close();
-  process.stdout.write('\n');
+  if (tty) process.stdout.write('\n');
   return line;
 }
 
