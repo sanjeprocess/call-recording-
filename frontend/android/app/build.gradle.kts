@@ -5,6 +5,9 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        resValues = true
+    }
     namespace = "com.acorn.callsync.call_sync_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
