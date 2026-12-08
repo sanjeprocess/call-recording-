@@ -4,7 +4,7 @@ Backend for the call-recording Android app: chunked, resumable uploads; encrypte
 WorkHub24 cards with a secure `/r/:id` viewer link. Single EC2 host, docker-compose.
 
 - Design: [PLAN.md](PLAN.md)
-- Working rules for contributors: [CLAUDE.md](CLAUDE.md)
+- Working rules for contributors: [CONTRIBUTING.md](../CONTRIBUTING.md)
 
 > The full deployment guide, restore runbook and Postman walkthrough are added in Phase 7.
 

@@ -1,4 +1,4 @@
-# CLAUDE.md — call-sync (backend + Flutter app)
+# CONTRIBUTING — call-sync (backend + Flutter app)
 
 One repo, two projects:
 

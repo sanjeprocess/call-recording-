@@ -2,7 +2,7 @@
 
 ## Context
 
-An Android app records calls and uploads them in resumable chunks. This backend receives the chunks, stores the audio encrypted on an encrypted EBS volume, keeps metadata in Postgres, and creates a WorkHub24 card with a secure `/r/:id` viewer link. It runs entirely on one EC2 host (Ubuntu 24.04) under docker-compose. The only AWS services used are EBS snapshots (via DLM) and SSM. The working directory is empty, so this is a greenfield build. After approval, this plan is copied into the repo as `PLAN.md`, and `CLAUDE.md` is created next.
+An Android app records calls and uploads them in resumable chunks. This backend receives the chunks, stores the audio encrypted on an encrypted EBS volume, keeps metadata in Postgres, and creates a WorkHub24 card with a secure `/r/:id` viewer link. It runs entirely on one EC2 host (Ubuntu 24.04) under docker-compose. The only AWS services used are EBS snapshots (via DLM) and SSM. The working directory is empty, so this is a greenfield build. After approval, this plan is copied into the repo as `PLAN.md`, and `CONTRIBUTING.md` is created next.
 
 **Decisions already confirmed with you**
 
@@ -64,7 +64,7 @@ An Android app records calls and uploads them in resumable chunks. This backend 
 │                        90-logrotate.sh, rotate-master-key.sh, dlm-policy.json, iam-ssm-role.md, security-group.md
 ├─ postman/call-sync.postman_collection.json
 ├─ .github/workflows/ci.yml   lint, typecheck, test, npm audit --audit-level=high
-├─ .env.example, README.md, SECURITY.md, CLAUDE.md, PLAN.md
+├─ .env.example, README.md, SECURITY.md, CONTRIBUTING.md, PLAN.md
 ```
 
 The api and worker containers share one image built from one package. Only the entrypoint differs.
@@ -94,7 +94,7 @@ The api and worker containers share one image built from one package. Only the e
 
 ## Phases (each one ends with lint, tsc --noEmit, jest, then a commit)
 
-**Phase 1 — Setup.** `git init`, package.json with pinned exact versions, tsconfig strict, eslint and prettier, the zod config loader, pino logger with redaction, Prisma schema plus the initial migration and the append-only SQL, `/health` (liveness) and `/health/ready` (DB + disk), Dockerfile, docker-compose (with internal network, `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, healthchecks, `restart: unless-stopped`, and postgres with no published port), `.env.example`, the CI workflow, and CLAUDE.md.
+**Phase 1 — Setup.** `git init`, package.json with pinned exact versions, tsconfig strict, eslint and prettier, the zod config loader, pino logger with redaction, Prisma schema plus the initial migration and the append-only SQL, `/health` (liveness) and `/health/ready` (DB + disk), Dockerfile, docker-compose (with internal network, `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, healthchecks, `restart: unless-stopped`, and postgres with no published port), `.env.example`, the CI workflow, and CONTRIBUTING.md.
 
 **Phase 2 — Auth.** argon2id hashing; lockout after 5 failures for 15 min, with a dummy hash compared for unknown emails to equalise timing; RS256 JWT (access 15 m, carrying sub/role/deviceId/sid); refresh-token rotation with SHA-256 hashing and family revocation on reuse; logout; device registration; the `requireAuth → requireActiveDevice → requireRole` chain; the `canAccessRecording(actor, rec)` ownership helper; the createAdmin and genJwtKeys scripts; and the login rate limit (5/min keyed on IP+email).
 
