@@ -20,6 +20,8 @@ import { getDiskUsage, type DiskUsage } from '../shared/storage/disk.js';
 import { CookieSessions } from './middleware/authCookie.js';
 import { Csrf } from './middleware/csrf.js';
 import { adminRouter } from './routes/admin.js';
+import { profileRouter } from './routes/profile.js';
+import { myRecordingsRouter } from './routes/myRecordings.js';
 import { viewerRouter } from './routes/viewer.js';
 
 export interface AppDeps {
@@ -74,6 +76,7 @@ export function createApp(deps: AppDeps): Express {
     deps.tokens,
     undefined,
     config.REQUIRE_DEVICE_APPROVAL,
+    config.ALLOW_SIGNUP,
   );
   app.use(authRouter(authService, requireAuth));
 
@@ -87,6 +90,13 @@ export function createApp(deps: AppDeps): Express {
     diskUsage: deps.diskUsage ?? getDiskUsage,
   });
   app.use(recordingsRouter(uploads, requireAuth));
+  app.use(profileRouter(deps.db, requireAuth));
+  app.use(
+    myRecordingsRouter(
+      { db: deps.db, keyring: deps.keyring, dataDir: config.DATA_DIR, logger },
+      requireAuth,
+    ),
+  );
 
   app.use(
     viewerRouter({

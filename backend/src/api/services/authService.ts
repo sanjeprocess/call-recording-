@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DeviceKind } from '../../generated/prisma/enums.js';
 import { writeAudit, type AuditContext } from '../../shared/audit.js';
 import { hashToken, newRefreshToken } from '../../shared/auth/refreshTokens.js';
-import { dummyVerify, verifyPassword } from '../../shared/auth/passwords.js';
+import { dummyVerify, hashPassword, verifyPassword } from '../../shared/auth/passwords.js';
 import type { TokenService } from '../../shared/auth/jwt.js';
 import {
   ACCESS_TOKEN_TTL_SEC,
@@ -18,6 +18,11 @@ export interface LoginInput {
   password: string;
   deviceId: string;
   deviceModel: string;
+}
+
+export interface SignupInput extends LoginInput {
+  name: string;
+  phoneNumbers: string[];
 }
 
 export interface TokenPair {
@@ -42,7 +47,49 @@ export class AuthService {
     private readonly now: () => Date = () => new Date(),
     /** REQUIRE_DEVICE_APPROVAL: new phones wait for an admin before they can upload. */
     private readonly requireDeviceApproval = false,
+    /** ALLOW_SIGNUP: agents may create their own account from the app. */
+    private readonly allowSignup = true,
   ) {}
+
+  /**
+   * Self sign-up from the app. Always creates an AGENT (never a supervisor or admin), audits
+   * it, then signs in through the normal login path, so device approval still applies.
+   */
+  async signup(input: SignupInput, ctx: AuditContext): Promise<LoginResult> {
+    if (!this.allowSignup) throw Errors.signupDisabled();
+    const email = input.email.trim().toLowerCase();
+    if (await this.db.agent.findUnique({ where: { email }, select: { id: true } })) {
+      throw Errors.emailTaken();
+    }
+    let agent;
+    try {
+      agent = await this.db.agent.create({
+        data: {
+          email,
+          displayName: input.name.trim(),
+          passwordHash: await hashPassword(input.password),
+          role: 'AGENT',
+          phoneNumbers: input.phoneNumbers,
+        },
+      });
+    } catch (err) {
+      // Two sign-ups racing for the same email.
+      if ((err as { code?: string }).code === 'P2002') throw Errors.emailTaken();
+      throw err;
+    }
+    await writeAudit(this.db, {
+      ...ctx,
+      actorId: agent.id,
+      action: 'ACCOUNT_CREATED',
+      resourceId: agent.id,
+      metadata: { phoneNumbers: input.phoneNumbers.length },
+    });
+    return this.login(
+      { email, password: input.password, deviceId: input.deviceId, deviceModel: input.deviceModel },
+      ctx,
+      'MOBILE',
+    );
+  }
 
   async login(
     input: LoginInput,

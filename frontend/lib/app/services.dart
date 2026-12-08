@@ -31,6 +31,7 @@ class AppServices {
     required this.offline,
     required this.authApi,
     required this.uploadApi,
+    required this.profileApi,
     required this.recordings,
     required this.cipher,
     required this.capture,
@@ -50,6 +51,7 @@ class AppServices {
   final ApiClient? apiClient;
   final AuthApi authApi;
   final UploadApi uploadApi;
+  final ProfileApi profileApi;
   final RecordingRepository recordings;
   final FileCipher cipher;
   final CaptureService capture;
@@ -71,6 +73,7 @@ class AppServices {
     String? baseDir,
     AuthApi? authApi,
     UploadApi? uploadApi,
+    ProfileApi? profileApi,
     bool watchConnectivity = true,
   }) async {
     final v = vault ?? const SecureVault();
@@ -91,7 +94,7 @@ class AppServices {
     final session = Session(v);
     final offline = OfflineSwitch();
     ApiClient? client;
-    if (authApi == null || uploadApi == null) {
+    if (authApi == null || uploadApi == null || profileApi == null) {
       client = ApiClient(config: config, session: session, offline: offline);
     }
     final up = uploadApi ?? HttpUploadApi(client!);
@@ -112,6 +115,7 @@ class AppServices {
       apiClient: client,
       authApi: authApi ?? HttpAuthApi(client!),
       uploadApi: up,
+      profileApi: profileApi ?? HttpProfileApi(client!),
       recordings: repo,
       cipher: cipher,
       capture: capture,

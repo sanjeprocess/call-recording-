@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth_controller.dart';
@@ -124,6 +125,12 @@ class _LoginViewState extends ConsumerState<LoginView> {
                               child: CircularProgressIndicator(strokeWidth: 2.5),
                             )
                           : const Text('Sign in'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      key: const Key('goSignUp'),
+                      onPressed: busy ? null : () => context.go('/signup'),
+                      child: const Text('Create an account'),
                     ),
                   ],
                 ),

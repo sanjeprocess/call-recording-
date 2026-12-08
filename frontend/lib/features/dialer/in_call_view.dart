@@ -59,7 +59,9 @@ class _InCallViewState extends ConsumerState<InCallView> {
                 children: [
                   Chip(
                     avatar: Icon(incoming ? Icons.call_received : Icons.call_made, size: 18),
-                    label: Text(incoming ? 'Incoming call' : 'Outgoing call'),
+                    label: Text(
+                      incoming ? CallDirection.incoming.label : CallDirection.outgoing.label,
+                    ),
                   ),
                   if (call.recording) const RecBadge(color: AcornColors.recording),
                 ],

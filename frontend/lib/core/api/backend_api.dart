@@ -69,6 +69,48 @@ abstract interface class AuthApi {
     required String deviceModel,
   });
   Future<void> logout();
+
+  /// Self sign-up (always an agent). Same result as [login]; may also throw
+  /// DEVICE_PENDING_APPROVAL, EMAIL_TAKEN or SIGNUP_DISABLED.
+  Future<LoginResult> signup({
+    required String name,
+    required String email,
+    required String password,
+    required List<String> phoneNumbers,
+    required String deviceId,
+    required String deviceModel,
+  });
+}
+
+/// The signed-in user's profile.
+class Profile {
+  const Profile({
+    required this.name,
+    required this.email,
+    required this.phoneNumbers,
+    required this.hasAvatar,
+  });
+  final String name;
+  final String email;
+  final List<String> phoneNumbers;
+  final bool hasAvatar;
+
+  static Profile fromJson(Map<String, dynamic> j) => Profile(
+    name: j['name'] as String,
+    email: j['email'] as String,
+    phoneNumbers: (j['phoneNumbers'] as List).cast<String>(),
+    hasAvatar: j['hasAvatar'] as bool,
+  );
+}
+
+/// Profile endpoints: name, phone numbers and photo.
+abstract interface class ProfileApi {
+  Future<Profile> get();
+  Future<Profile> update({String? name, List<String>? phoneNumbers});
+
+  /// A small PNG (the app resizes photos to 256 px first).
+  Future<void> uploadAvatar(Uint8List png);
+  Future<Uint8List?> avatar();
 }
 
 /// Upload endpoints (backend Phase 3).
@@ -109,6 +151,81 @@ class HttpAuthApi implements AuthApi {
 
   @override
   Future<void> logout() => _c.call((dio) => dio.post<void>('/auth/logout'));
+
+  @override
+  Future<LoginResult> signup({
+    required String name,
+    required String email,
+    required String password,
+    required List<String> phoneNumbers,
+    required String deviceId,
+    required String deviceModel,
+  }) => _c.call((dio) async {
+    final res = await dio.post<Map<String, dynamic>>(
+      '/auth/signup',
+      data: {
+        'name': name,
+        'email': email,
+        'password': password,
+        'phoneNumbers': phoneNumbers,
+        'deviceId': deviceId,
+        'deviceModel': deviceModel,
+      },
+    );
+    final j = res.data!;
+    final agent = j['agent'] as Map<String, dynamic>;
+    return LoginResult(
+      tokens: TokenPair.fromJson(j),
+      displayName: agent['displayName'] as String,
+      role: agent['role'] as String,
+    );
+  });
+}
+
+class HttpProfileApi implements ProfileApi {
+  HttpProfileApi(this._c);
+  final ApiClient _c;
+
+  @override
+  Future<Profile> get() => _c.call((dio) async {
+    final res = await dio.get<Map<String, dynamic>>('/me/profile');
+    return Profile.fromJson(res.data!);
+  });
+
+  @override
+  Future<Profile> update({String? name, List<String>? phoneNumbers}) => _c.call((dio) async {
+    final res = await dio.patch<Map<String, dynamic>>(
+      '/me/profile',
+      data: {'name': ?name, 'phoneNumbers': ?phoneNumbers},
+    );
+    return Profile.fromJson(res.data!);
+  });
+
+  @override
+  Future<void> uploadAvatar(Uint8List png) => _c.call(
+    (dio) => dio.put<void>(
+      '/me/avatar',
+      data: Stream.fromIterable([png]),
+      options: Options(
+        contentType: 'image/png',
+        headers: {Headers.contentLengthHeader: png.length},
+      ),
+    ),
+  );
+
+  @override
+  Future<Uint8List?> avatar() async {
+    try {
+      final res = await _c.dio.get<List<int>>(
+        '/me/avatar',
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return Uint8List.fromList(res.data!);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
 }
 
 class HttpUploadApi implements UploadApi {

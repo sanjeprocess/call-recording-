@@ -35,6 +35,7 @@ x-app-env: &app-env
   TRUST_PROXY_HOPS: '1'
   MIN_FREE_DISK_PERCENT: ${MIN_FREE_DISK_PERCENT:-10}
   REQUIRE_DEVICE_APPROVAL: ${REQUIRE_DEVICE_APPROVAL:-false}
+  ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
   TMP_CHUNK_MAX_AGE_HOURS: ${TMP_CHUNK_MAX_AGE_HOURS:-6}
   RETENTION_DAYS: ${RETENTION_DAYS:-90}
   # Key id only (not secret). The key FILES are mounted into the api alone.

@@ -43,6 +43,11 @@ const envSchema = z
       .enum(['true', 'false', '1', '0'])
       .default('false')
       .transform((v) => v === 'true' || v === '1'),
+    /** Self sign-up from the app (always creates an AGENT). false = admins create accounts. */
+    ALLOW_SIGNUP: z
+      .enum(['true', 'false', '1', '0'])
+      .default('true')
+      .transform((v) => v === 'true' || v === '1'),
     /** Directory of <keyId>.key master key files (mounted read-only). */
     MASTER_KEYS_DIR: absolutePath.default('/run/secrets/keys'),
     /** Key used to wrap new data keys. */

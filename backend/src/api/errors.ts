@@ -26,6 +26,13 @@ export const Errors = {
   deviceRevoked: () =>
     new AppError(403, 'DEVICE_REVOKED', 'Device access has been revoked', { wipe: true }),
   forbidden: () => new AppError(403, 'FORBIDDEN', 'Not allowed'),
+  signupDisabled: () =>
+    new AppError(
+      403,
+      'SIGNUP_DISABLED',
+      'Sign-up is turned off. Ask an administrator for an account.',
+    ),
+  emailTaken: () => new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists'),
   notFound: () => new AppError(404, 'NOT_FOUND', 'Not found'),
   conflict: (msg = 'Conflict') => new AppError(409, 'CONFLICT', msg),
   gone: () => new AppError(410, 'GONE', 'Recording expired'),

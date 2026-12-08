@@ -60,6 +60,65 @@ class FakeAuthApi implements AuthApi {
 
   @override
   Future<void> logout() async {}
+
+  /// Accounts created through [signup] (email -> phone numbers).
+  final Map<String, List<String>> signups = {};
+
+  @override
+  Future<LoginResult> signup({
+    required String name,
+    required String email,
+    required String password,
+    required List<String> phoneNumbers,
+    required String deviceId,
+    required String deviceModel,
+  }) async {
+    if (signups.containsKey(email)) {
+      throw const ApiException(kind: ApiErrorKind.server, status: 409, code: 'EMAIL_TAKEN');
+    }
+    signups[email] = phoneNumbers;
+    deviceIds.add(deviceId);
+    if (next == 'pending') {
+      throw const ApiException(
+        kind: ApiErrorKind.server,
+        status: 403,
+        code: 'DEVICE_PENDING_APPROVAL',
+      );
+    }
+    return LoginResult(
+      tokens: const TokenPair('access-1', 'refresh-1'),
+      displayName: name,
+      role: 'AGENT',
+    );
+  }
+}
+
+/// In-memory profile API.
+class FakeProfileApi implements ProfileApi {
+  Uint8List? avatarPng;
+  Profile profile = const Profile(
+    name: 'Agent A',
+    email: 'a@b.com',
+    phoneNumbers: ['0771234551'],
+    hasAvatar: false,
+  );
+
+  @override
+  Future<Profile> get() async => profile;
+
+  @override
+  Future<Profile> update({String? name, List<String>? phoneNumbers}) async => profile = Profile(
+    name: name ?? profile.name,
+    email: profile.email,
+    phoneNumbers: phoneNumbers ?? profile.phoneNumbers,
+    hasAvatar: profile.hasAvatar,
+  );
+
+  @override
+  Future<void> uploadAvatar(Uint8List png) async => avatarPng = png;
+
+  @override
+  Future<Uint8List?> avatar() async => avatarPng;
 }
 
 class ServerRecording {
@@ -170,6 +229,7 @@ Future<AppServices> testServices(
   String dir, {
   FakeAuthApi? auth,
   FakeUploadApi? upload,
+  FakeProfileApi? profile,
   Vault? vault,
   DesktopTestPlatform? platform,
 }) => AppServices.create(
@@ -179,6 +239,7 @@ Future<AppServices> testServices(
   baseDir: dir,
   authApi: auth ?? FakeAuthApi(),
   uploadApi: upload ?? FakeUploadApi(),
+  profileApi: profile ?? FakeProfileApi(),
   watchConnectivity: false,
 );
 

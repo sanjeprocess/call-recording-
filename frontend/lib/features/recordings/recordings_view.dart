@@ -99,7 +99,9 @@ class _RecordingTile extends ConsumerWidget {
       key: Key('rec_${r.id}'),
       leading: CircleAvatar(child: Icon(incoming ? Icons.call_received : Icons.call_made)),
       title: Text(r.contactName ?? maskPhone(r.phoneNumber)),
-      subtitle: Text('${formatWhen(r.startTime)}  •  ${formatDuration(r.durationSec)}'),
+      subtitle: Text(
+        '${r.direction.label}  •  ${formatWhen(r.startTime)}  •  ${formatDuration(r.durationSec)}',
+      ),
       trailing: StatusChip(r),
       onTap: () => showModalBottomSheet<void>(
         context: context,
@@ -181,7 +183,7 @@ class _Details extends ConsumerWidget {
         children: [
           Text(live.contactName ?? maskPhone(live.phoneNumber), style: theme.textTheme.titleLarge),
           const SizedBox(height: 12),
-          row('Direction', live.direction == CallDirection.incoming ? 'Incoming' : 'Outgoing'),
+          row('Type', live.direction.label),
           row('When', formatWhen(live.startTime)),
           row('Duration', formatDuration(live.durationSec)),
           row('Size', '${(live.size / 1024 / 1024).toStringAsFixed(2)} MB'),

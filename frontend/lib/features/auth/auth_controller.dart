@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,6 +50,9 @@ class SignedIn extends AuthState {
 /// object), never written to disk. Closing the app drops it; the user signs in again.
 class AuthController extends Notifier<AuthState> {
   String? _pendingPassword;
+
+  /// Photo chosen at sign-up, uploaded once signed in (kept in memory only).
+  Uint8List? _pendingAvatar;
   Timer? _retryTimer;
   StreamSubscription<SessionEvent>? _sessionEvents;
 
@@ -87,6 +91,7 @@ class AuthController extends Notifier<AuthState> {
 
   void _clearPending() {
     _pendingPassword = null;
+    _pendingAvatar = null;
     _retryTimer?.cancel();
     _retryTimer = null;
   }
@@ -111,6 +116,7 @@ class AuthController extends Notifier<AuthState> {
       );
       await _s.session.save(r.tokens);
       await _s.vault.write(_nameKey, r.displayName);
+      await _uploadPendingAvatar();
       if (!ref.mounted) return;
       _enterSignedIn(r.displayName);
     } on ApiException catch (e) {
@@ -155,6 +161,66 @@ class AuthController extends Notifier<AuthState> {
       }
       _clearPending();
       state = SignedOut(error: message);
+    }
+  }
+
+  /// Best effort: a failed photo upload never blocks signing in (it can be set again later).
+  Future<void> _uploadPendingAvatar() async {
+    final png = _pendingAvatar;
+    if (png == null) return;
+    try {
+      await _s.profileApi.uploadAvatar(png);
+    } on ApiException {
+      // ignore
+    }
+    _pendingAvatar = null;
+  }
+
+  /// Create an account. Returns an error message for the form, or null when signed in (or
+  /// waiting for approval, which the router shows).
+  Future<String?> signup({
+    required String name,
+    required String email,
+    required String password,
+    required List<String> phoneNumbers,
+    Uint8List? avatarPng,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    try {
+      final r = await _s.authApi.signup(
+        name: name.trim(),
+        email: cleanEmail,
+        password: password,
+        phoneNumbers: phoneNumbers,
+        deviceId: _s.deviceId,
+        deviceModel: _s.deviceModel,
+      );
+      await _s.session.save(r.tokens);
+      await _s.vault.write(_nameKey, r.displayName);
+      _pendingAvatar = avatarPng;
+      await _uploadPendingAvatar();
+      if (!ref.mounted) return null;
+      _enterSignedIn(r.displayName);
+      return null;
+    } on ApiException catch (e) {
+      if (!ref.mounted) return null;
+      if (e.code == 'DEVICE_PENDING_APPROVAL') {
+        _pendingPassword = password;
+        _pendingAvatar = avatarPng;
+        _retryTimer ??= Timer.periodic(kApprovalRetryInterval, (_) => unawaited(_retry()));
+        state = AwaitingApproval(email: cleanEmail, lastChecked: DateTime.now());
+        return null;
+      }
+      return switch (e) {
+        _ when e.code == 'EMAIL_TAKEN' =>
+          'An account with this email already exists. Sign in instead.',
+        _ when e.code == 'SIGNUP_DISABLED' =>
+          'Sign-up is turned off. Ask your administrator for an account.',
+        _ when e.isNetwork => 'Cannot reach the server. Check your connection.',
+        _ when e.status == 429 => 'Too many attempts. Wait a minute and try again.',
+        _ when e.status == 400 => 'Please check the details and try again.',
+        _ => 'Sign-up failed (${e.status ?? 'network'}).',
+      };
     }
   }
 

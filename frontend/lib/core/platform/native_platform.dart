@@ -9,6 +9,12 @@ library;
 
 enum CallDirection { incoming, outgoing }
 
+/// How the call agency names the two kinds of calls.
+extension CallKind on CallDirection {
+  /// Incoming = a customer calling; outgoing = a call placed from the app by the agency.
+  String get label => this == CallDirection.incoming ? 'Customer call' : 'Agency call';
+}
+
 enum CallPhase { ringing, active, ended }
 
 /// A live call, for the in-call "Recording" screen.

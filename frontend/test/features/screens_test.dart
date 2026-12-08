@@ -104,7 +104,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('Connecting…'), findsOneWidget);
-    expect(find.text('Outgoing call'), findsOneWidget);
+    expect(find.text('Agency call'), findsOneWidget);
 
     await t.pump(const Duration(seconds: 2)); // ringing -> active
     expect(find.text('REC'), findsOneWidget);
@@ -132,7 +132,7 @@ void main() {
     platform.simulateIncoming('0112345678');
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('Incoming call'), findsOneWidget);
+    expect(find.text('Customer call'), findsOneWidget);
     expect(find.text('Ringing…'), findsOneWidget);
     // Not recording yet: the Record button is offered.
     expect(find.byKey(const Key('recordButton')), findsOneWidget);
