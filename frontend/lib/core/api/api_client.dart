@@ -1,12 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import '../config/app_config.dart';
 import 'api_exception.dart';
+import 'http_trust.dart';
 import 'session.dart';
 
 /// DEV ONLY switch (Settings > Developer): pretend the network is down, to test
@@ -32,16 +30,7 @@ class ApiClient {
           followRedirects: false,
         ),
       ) {
-    final pem = config.trustedCertPem;
-    if (pem != null) {
-      dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final ctx = SecurityContext(withTrustedRoots: false)
-            ..setTrustedCertificatesBytes(utf8.encode(pem));
-          return HttpClient(context: ctx);
-        },
-      );
-    }
+    applyTrust(dio, config.trustedCertPem);
     _plain = Dio(dio.options.copyWith())..httpClientAdapter = dio.httpClientAdapter;
     dio.interceptors.add(InterceptorsWrapper(onRequest: _onRequest, onError: _onError));
   }

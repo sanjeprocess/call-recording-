@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+
+import 'cipher_platform.dart';
 
 /// Encryption at rest for recordings in the local cache: AES-256-GCM in 1 MiB segments.
 ///
@@ -12,12 +12,12 @@ import 'package:cryptography/cryptography.dart';
 /// nonce(i) = noncePrefix | u32 BE i
 /// AAD(i)   = recordingId (ascii) | u32 BE i | final flag | header
 ///
-/// Segments let [readPlainRange] decrypt just the bytes of one 5 MiB upload chunk in
-/// memory, without ever writing plaintext back to disk. The AAD stops segments being
-/// reordered, truncated or moved to another recording.
+/// Segments let [readChunk] decrypt just the bytes of one 5 MiB upload chunk in memory,
+/// without ever writing plaintext back to disk. The AAD stops segments being reordered,
+/// truncated or moved to another recording.
 ///
-/// Speed: all encryption, decryption and hashing runs in a background isolate
-/// ([Isolate.run]), so the UI never freezes while a call is saved or uploaded.
+/// Speed: on phone/Windows all crypto runs in a background isolate ([runOffMain]), so the UI
+/// never freezes while a call is saved or uploaded. In the browser it uses WebCrypto.
 class FileCipher {
   FileCipher(List<int> key)
     : _keyBytes = List<int>.unmodifiable(key),
@@ -25,13 +25,12 @@ class FileCipher {
     if (key.length != 32) throw ArgumentError('key must be 32 bytes');
   }
 
-  final List<int> _keyBytes;
-
   static const int segmentSize = 1024 * 1024;
   static const int tagBytes = 16;
   static const int headerBytes = 12;
   static final List<int> _magic = ascii.encode('CSL1');
 
+  final List<int> _keyBytes;
   final SecretKey _key;
   final AesGcm _aes = AesGcm.with256bits();
   final Random _rng = Random.secure();
@@ -54,16 +53,23 @@ class FileCipher {
   static int _segments(int plainLength) =>
       plainLength == 0 ? 1 : (plainLength + segmentSize - 1) ~/ segmentSize;
 
-  /// Encrypt [src] into [dst] (written as dst.tmp, then renamed), off the UI thread.
-  /// Returns the plaintext size and SHA-256, which the backend verifies after upload.
+  /// Plaintext size of an encrypted file, from its length.
+  static int plainSizeOf(int encryptedLength) {
+    final body = encryptedLength - headerBytes;
+    final n = (body + segmentSize + tagBytes - 1) ~/ (segmentSize + tagBytes);
+    return body - n * tagBytes;
+  }
+
+  /// Encrypt [src] into [dst] (written atomically). Returns the plaintext size and SHA-256,
+  /// which the backend verifies after upload.
   Future<({int size, String sha256})> encryptFile({
     required String src,
     required String dst,
     required String recordingId,
   }) {
     final key = _keyBytes; // only plain values cross into the isolate
-    return Isolate.run(
-      () => FileCipher(key)._encryptFileHere(src: src, dst: dst, recordingId: recordingId),
+    return runOffMain(
+      () => FileCipher(key)._encryptHere(src: src, dst: dst, recordingId: recordingId),
     );
   }
 
@@ -76,60 +82,11 @@ class FileCipher {
     int? expectedSize,
   }) {
     final key = _keyBytes;
-    return Isolate.run(() async {
+    return runOffMain(() async {
       final bytes = await FileCipher(key)
-          ._readPlainRangeHere(path, recordingId, start, length, expectedSize: expectedSize);
+          ._readHere(path, recordingId, start, length, expectedSize: expectedSize);
       return (bytes: bytes, sha256: await sha256Hex(bytes));
     });
-  }
-
-  Future<({int size, String sha256})> _encryptFileHere({
-    required String src,
-    required String dst,
-    required String recordingId,
-  }) async {
-    final input = await File(src).open();
-    final tmp = File('$dst.tmp');
-    final out = await tmp.open(mode: FileMode.write);
-    final hasher = Sha256().newHashSink();
-    try {
-      final length = await input.length();
-      final prefix = List<int>.generate(8, (_) => _rng.nextInt(256));
-      final header = [..._magic, ...prefix];
-      await out.writeFrom(header);
-      final count = _segments(length);
-      for (var i = 0; i < count; i++) {
-        final plain = await input.read(segmentSize);
-        hasher.add(plain);
-        final box = await _aes.encrypt(
-          plain,
-          secretKey: _key,
-          nonce: _nonce(prefix, i),
-          aad: _aad(recordingId, i, i == count - 1, header),
-        );
-        await out.writeFrom(box.cipherText);
-        await out.writeFrom(box.mac.bytes);
-      }
-      hasher.close();
-      await out.flush();
-      await out.close();
-      await input.close();
-      await tmp.rename(dst);
-      final digest = (await hasher.hash()).bytes;
-      return (size: length, sha256: digest.map((b) => b.toRadixString(16).padLeft(2, '0')).join());
-    } catch (_) {
-      await out.close().catchError((_) => out);
-      await input.close().catchError((_) => input);
-      if (await tmp.exists()) await tmp.delete();
-      rethrow;
-    }
-  }
-
-  /// Plaintext size of an encrypted file, from its length.
-  static int plainSizeOf(int encryptedLength) {
-    final body = encryptedLength - headerBytes;
-    final n = (body + segmentSize + tagBytes - 1) ~/ (segmentSize + tagBytes);
-    return body - n * tagBytes;
   }
 
   /// Decrypt plaintext bytes [start, start+length) in memory. Every segment touched is
@@ -143,24 +100,60 @@ class FileCipher {
     int? expectedSize,
   }) {
     final key = _keyBytes;
-    return Isolate.run(
-      () =>
-          FileCipher(key)
-              ._readPlainRangeHere(path, recordingId, start, length, expectedSize: expectedSize),
+    return runOffMain(
+      () => FileCipher(key)._readHere(path, recordingId, start, length, expectedSize: expectedSize),
     );
   }
 
-  Future<Uint8List> _readPlainRangeHere(
+  Future<({int size, String sha256})> _encryptHere({
+    required String src,
+    required String dst,
+    required String recordingId,
+  }) async {
+    final input = await openReader(src);
+    final out = await openWriter(dst);
+    final hasher = Sha256().newHashSink();
+    try {
+      final length = await input.length();
+      final prefix = List<int>.generate(8, (_) => _rng.nextInt(256));
+      final header = [..._magic, ...prefix];
+      await out.add(header);
+      final count = _segments(length);
+      for (var i = 0; i < count; i++) {
+        final plain = await input.read(i * segmentSize, segmentSize);
+        hasher.add(plain);
+        final box = await _aes.encrypt(
+          plain,
+          secretKey: _key,
+          nonce: _nonce(prefix, i),
+          aad: _aad(recordingId, i, i == count - 1, header),
+        );
+        await out.add(box.cipherText);
+        await out.add(box.mac.bytes);
+      }
+      hasher.close();
+      await out.commit();
+      final digest = (await hasher.hash()).bytes;
+      return (size: length, sha256: digest.map((b) => b.toRadixString(16).padLeft(2, '0')).join());
+    } catch (_) {
+      await out.abort();
+      rethrow;
+    } finally {
+      await input.close();
+    }
+  }
+
+  Future<Uint8List> _readHere(
     String path,
     String recordingId,
     int start,
     int length, {
     int? expectedSize,
   }) async {
-    final f = await File(path).open();
+    final f = await openReader(path);
     try {
       final total = await f.length();
-      final header = await f.read(headerBytes);
+      final header = await f.read(0, headerBytes);
       if (header.length != headerBytes || !_startsWithMagic(header)) {
         throw const FormatException('not an encrypted recording');
       }
@@ -180,8 +173,10 @@ class FileCipher {
       for (var i = first; i <= last; i++) {
         final isLast = i == count - 1;
         final plainLen = isLast ? plainSize - i * segmentSize : segmentSize;
-        await f.setPosition(headerBytes + i * (segmentSize + tagBytes));
-        final sealed = await f.read(plainLen + tagBytes);
+        final sealed = await f.read(
+          headerBytes + i * (segmentSize + tagBytes),
+          plainLen + tagBytes,
+        );
         if (sealed.length != plainLen + tagBytes) {
           throw const FormatException('truncated recording');
         }

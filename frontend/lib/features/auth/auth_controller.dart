@@ -111,8 +111,10 @@ class AuthController extends Notifier<AuthState> {
       );
       await _s.session.save(r.tokens);
       await _s.vault.write(_nameKey, r.displayName);
+      if (!ref.mounted) return;
       _enterSignedIn(r.displayName);
     } on ApiException catch (e) {
+      if (!ref.mounted) return;
       if (e.code == 'DEVICE_PENDING_APPROVAL') {
         _pendingPassword = password;
         _retryTimer ??= Timer.periodic(kApprovalRetryInterval, (_) => unawaited(_retry()));
@@ -126,6 +128,7 @@ class AuthController extends Notifier<AuthState> {
       }
       if (e.code == 'DEVICE_REVOKED') {
         await _s.wipe();
+        if (!ref.mounted) return;
         _clearPending();
         state = const SignedOut(
           error: 'This phone was removed by an administrator. Its recordings were erased.',
@@ -195,12 +198,14 @@ class AuthController extends Notifier<AuthState> {
       // Signing out locally is what matters; the server session expires anyway.
     }
     await _s.session.clear();
+    if (!ref.mounted) return;
     state = const SignedOut();
   }
 
   Future<void> _onSessionEvent(SessionEvent e) async {
     if (e == SessionEvent.revoked) {
       await _s.wipe();
+      if (!ref.mounted) return;
       state = const SignedOut(
         error: 'This phone was removed by an administrator. Its recordings were erased.',
       );

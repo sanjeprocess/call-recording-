@@ -1,12 +1,12 @@
 // DEV ONLY. Must never be imported (directly or indirectly) from lib/main_prod.dart;
 // tool/check_prod_build.dart enforces this.
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
 import '../core/platform/native_platform.dart';
+import '../core/storage/local_files.dart';
 
 /// Windows test mode: simulates the phone so the whole app can be tried on a laptop.
 ///
@@ -90,16 +90,16 @@ class DesktopTestPlatform implements NativePlatform {
   /// Always a temp COPY, so importing (which deletes the source) never touches the
   /// user's own file.
   Future<String> _writeAudio() async {
-    await Directory(tempDir).create(recursive: true);
+    await localFiles.createDir(tempDir);
     final custom = customAudioPath;
     final ext = custom == null ? '.m4a' : p.extension(custom).toLowerCase();
-    final out = File(p.join(tempDir, 'sim-${DateTime.now().microsecondsSinceEpoch}$ext'));
+    final out = p.join(tempDir, 'sim-${DateTime.now().microsecondsSinceEpoch}$ext');
     if (custom != null) {
-      await File(custom).copy(out.path);
+      await localFiles.copy(custom, out);
     } else {
-      await out.writeAsBytes(await loadSample(), flush: true);
+      await localFiles.writeBytes(out, await loadSample());
     }
-    return out.path;
+    return out;
   }
 
   static String _mimeFor(String path) => switch (p.extension(path).toLowerCase()) {

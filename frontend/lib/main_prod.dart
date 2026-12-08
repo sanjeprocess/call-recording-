@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/bootstrap.dart';
@@ -15,7 +14,9 @@ const String _baseUrl = String.fromEnvironment('API_BASE_URL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!Platform.isAndroid) throw UnsupportedError('The production app runs on Android only');
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    throw UnsupportedError('The production app runs on Android only');
+  }
   if (!_baseUrl.startsWith('https://')) {
     throw StateError('Build with --dart-define=API_BASE_URL=https://<server>');
   }

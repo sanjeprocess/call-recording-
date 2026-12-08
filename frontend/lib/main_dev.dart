@@ -1,5 +1,5 @@
-import 'dart:io';
-
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -12,30 +12,30 @@ import 'dev/dev_tools.dart';
 import 'dev/phone_frame.dart';
 import 'platform_android/android_native_platform.dart';
 
-/// DEV entry point: Android (dev flavor) and the Windows test mode.
+/// DEV entry point: Android (dev flavor), the Windows test mode and the browser test mode.
 ///
-///   flutter run -d windows -t lib/main_dev.dart
-///   `flutter run -d ANDROID_ID --flavor dev -t lib/main_dev.dart`
-///   `    --dart-define=API_BASE_URL=https://LAPTOP_LAN_IP`
+///   Windows:  frontend\run-windows.bat
+///   Chrome:   frontend\build-web.bat, then https://localhost/app/
+///   Android:  `flutter run -d ANDROID_ID --flavor dev -t lib/main_dev.dart`
+///             `    --dart-define=API_BASE_URL=https://LAPTOP_LAN_IP`
 ///
-/// Talks to the local backend (docker compose) and trusts ONLY its dev certificate.
+/// Talks to the local backend (docker compose). Native builds trust ONLY its dev
+/// certificate; the browser build is served by that backend at /app/ (same origin).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const definedUrl = String.fromEnvironment('API_BASE_URL');
   final config = AppConfig(
     flavor: Flavor.dev,
-    baseUrl: const String.fromEnvironment('API_BASE_URL', defaultValue: 'https://localhost'),
-    trustedCertPem: await rootBundle.loadString('assets/dev/dev_server_cert.pem'),
+    // Browser: the page's own origin (the app is served by the backend's nginx).
+    baseUrl: definedUrl.isNotEmpty ? definedUrl : (kIsWeb ? Uri.base.origin : 'https://localhost'),
+    trustedCertPem: kIsWeb ? null : await rootBundle.loadString('assets/dev/dev_server_cert.pem'),
   );
-  if (Platform.isAndroid) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     await bootstrap(config, AndroidNativePlatform());
     return;
   }
-  final tmp = p.join((await getTemporaryDirectory()).path, 'callsync-sim');
-  final desktop = DesktopTestPlatform(
-    tempDir: tmp,
-    loadSample: () async =>
-        (await rootBundle.load('assets/dev/sample_call.m4a')).buffer.asUint8List(),
-  );
+  final tmp = kIsWeb ? '/sim' : p.join((await getTemporaryDirectory()).path, 'callsync-sim');
+  final desktop = DesktopTestPlatform(tempDir: tmp, loadSample: _loadSample);
   await bootstrap(
     config,
     desktop,
@@ -45,4 +45,15 @@ Future<void> main() async {
         ? (child) => PhoneFrame(child: child)
         : null,
   );
+}
+
+/// The sample call used by simulated calls. Windows: a dev-flavor asset. Browser: web builds
+/// have no flavors, so build-web.bat places it next to the app (dev/sample_call.m4a).
+Future<Uint8List> _loadSample() async {
+  if (!kIsWeb) return (await rootBundle.load('assets/dev/sample_call.m4a')).buffer.asUint8List();
+  final res = await Dio().get<List<int>>(
+    Uri.base.resolve('dev/sample_call.m4a').toString(),
+    options: Options(responseType: ResponseType.bytes),
+  );
+  return Uint8List.fromList(res.data!);
 }

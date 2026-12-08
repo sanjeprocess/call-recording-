@@ -107,7 +107,10 @@ void main() {
   test('a revoked-session event while signed in wipes and signs out', () async {
     await ctrl().login('a@b.com', 'x');
     s.session.emit(SessionEvent.revoked);
-    await settle();
+    // The wipe is async (database + files); wait for the state change.
+    for (var i = 0; i < 200 && state() is! SignedOut; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     expect(state(), isA<SignedOut>());
     expect(vault.values[VaultKeys.refreshToken], isNull);
   });

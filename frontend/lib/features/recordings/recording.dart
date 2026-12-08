@@ -47,6 +47,38 @@ class LocalRecording {
 
   double get progress => totalChunks == 0 ? 0 : uploadedChunks / totalChunks;
 
+  static const Object _keep = Object();
+
+  /// Copy with changes. Nullable fields can be cleared by passing null explicitly.
+  LocalRecording copyWith({
+    SyncStatus? status,
+    int? uploadedChunks,
+    int? attempts,
+    Object? encPath = _keep,
+    Object? lastError = _keep,
+    Object? nextAttemptAt = _keep,
+  }) => LocalRecording(
+    id: id,
+    phoneNumber: phoneNumber,
+    contactName: contactName,
+    direction: direction,
+    startTime: startTime,
+    durationSec: durationSec,
+    mimeType: mimeType,
+    size: size,
+    sha256: sha256,
+    status: status ?? this.status,
+    totalChunks: totalChunks,
+    createdAt: createdAt,
+    uploadedChunks: uploadedChunks ?? this.uploadedChunks,
+    attempts: attempts ?? this.attempts,
+    encPath: identical(encPath, _keep) ? this.encPath : encPath as String?,
+    lastError: identical(lastError, _keep) ? this.lastError : lastError as String?,
+    nextAttemptAt: identical(nextAttemptAt, _keep)
+        ? this.nextAttemptAt
+        : nextAttemptAt as DateTime?,
+  );
+
   static LocalRecording fromRow(Map<String, Object?> r) => LocalRecording(
     id: r['id']! as String,
     phoneNumber: r['phone_number'] as String?,

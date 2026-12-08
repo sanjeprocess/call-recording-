@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -13,7 +13,7 @@ import '../core/config/app_config.dart';
 import '../core/constants.dart';
 import '../core/crypto/file_cipher.dart';
 import '../core/platform/native_platform.dart';
-import '../core/storage/local_database.dart';
+import '../core/storage/local_files.dart';
 import '../core/storage/vault.dart';
 import '../core/sync/capture_service.dart';
 import '../core/sync/sync_engine.dart';
@@ -31,7 +31,6 @@ class AppServices {
     required this.offline,
     required this.authApi,
     required this.uploadApi,
-    required this.db,
     required this.recordings,
     required this.cipher,
     required this.capture,
@@ -51,7 +50,6 @@ class AppServices {
   final ApiClient? apiClient;
   final AuthApi authApi;
   final UploadApi uploadApi;
-  final LocalDatabase db;
   final RecordingRepository recordings;
   final FileCipher cipher;
   final CaptureService capture;
@@ -76,8 +74,11 @@ class AppServices {
     bool watchConnectivity = true,
   }) async {
     final v = vault ?? const SecureVault();
-    final root = baseDir ?? p.join((await getApplicationSupportDirectory()).path, 'callsync');
-    await Directory(root).create(recursive: true);
+    // Browser test mode: an in-memory folder (no file system in the browser).
+    final root =
+        baseDir ??
+        (kIsWeb ? '/callsync' : p.join((await getApplicationSupportDirectory()).path, 'callsync'));
+    await localFiles.createDir(root);
     final cacheDir = p.join(root, 'recordings');
 
     var deviceId = await v.read(VaultKeys.deviceId);
@@ -85,9 +86,8 @@ class AppServices {
       deviceId = uuidV4();
       await v.write(VaultKeys.deviceId, deviceId);
     }
-    final db = LocalDatabase.open(p.join(root, 'cache.db'), await secretBytes(v, VaultKeys.dbKey));
+    final repo = await openRecordingRepository(root, await secretBytes(v, VaultKeys.dbKey));
     final cipher = FileCipher(await secretBytes(v, VaultKeys.fileKey));
-    final repo = RecordingRepository(db);
     final session = Session(v);
     final offline = OfflineSwitch();
     ApiClient? client;
@@ -112,7 +112,6 @@ class AppServices {
       apiClient: client,
       authApi: authApi ?? HttpAuthApi(client!),
       uploadApi: up,
-      db: db,
       recordings: repo,
       cipher: cipher,
       capture: capture,
@@ -149,10 +148,8 @@ class AppServices {
   /// working; a fresh device id means the phone must be approved again.
   Future<void> wipe() async {
     sync.enabled = false;
-    recordings.deleteAll();
-    db.db.execute('VACUUM;');
-    final dir = Directory(cacheDir);
-    if (await dir.exists()) await dir.delete(recursive: true);
+    recordings.wipe();
+    await localFiles.deleteDir(cacheDir);
     await session.clear();
     deviceId = uuidV4();
     await vault.write(VaultKeys.deviceId, deviceId);
@@ -173,7 +170,7 @@ class AppServices {
     if (_disposed) return;
     _disposed = true;
     await stopBackground();
-    db.close();
+    await recordings.dispose();
   }
 }
 

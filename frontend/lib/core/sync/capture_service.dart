@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
@@ -8,6 +7,7 @@ import '../../features/recordings/recording_repository.dart';
 import '../constants.dart';
 import '../crypto/file_cipher.dart';
 import '../platform/native_platform.dart';
+import '../storage/local_files.dart';
 import '../util/ids.dart';
 
 /// Watcher -> Encrypt -> Local cache.
@@ -65,12 +65,11 @@ class CaptureService {
     if (!kAllowedMimeTypes.contains(c.mimeType)) {
       throw ArgumentError('unsupported audio type ${c.mimeType}');
     }
-    final source = File(c.path);
-    final length = await source.length();
+    final length = await localFiles.length(c.path);
     if (length == 0 || length > kMaxFileSize) {
       throw ArgumentError('recording size $length is out of range');
     }
-    await Directory(cacheDir).create(recursive: true);
+    await localFiles.createDir(cacheDir);
     final id = uuidV4();
     final dst = p.join(cacheDir, '$id.enc');
     final enc = await cipher.encryptFile(src: c.path, dst: dst, recordingId: id);
@@ -89,8 +88,9 @@ class CaptureService {
       totalChunks: (enc.size + kChunkSize - 1) ~/ kChunkSize,
       createdAt: DateTime.now(),
     );
+    // Plaintext goes first: once a recording is listed, no unencrypted copy exists.
+    if (c.deleteSourceAfterImport) await localFiles.delete(c.path);
     repo.insert(rec);
-    if (c.deleteSourceAfterImport) await source.delete();
     onCaptured?.call();
     return rec;
   }

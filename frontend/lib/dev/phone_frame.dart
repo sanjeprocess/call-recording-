@@ -48,25 +48,29 @@ class PhoneFrame extends StatelessWidget {
                     viewPadding: const EdgeInsets.only(top: statusBar, bottom: homeBar),
                     viewInsets: EdgeInsets.zero,
                   ),
-                  child: ScrollConfiguration(
-                    behavior: const _TouchLikeScroll(),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(child: child),
-                        const Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: statusBar,
-                          child: _StatusBar(),
-                        ),
-                        const Positioned(
-                          bottom: 8,
-                          left: 0,
-                          right: 0,
-                          child: Center(child: _HomeIndicator()),
-                        ),
-                      ],
+                  // Material gives the status bar text its theme (no yellow "missing Material" underline).
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ScrollConfiguration(
+                      behavior: const _TouchLikeScroll(),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: child),
+                          const Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: statusBar,
+                            child: _StatusBar(),
+                          ),
+                          const Positioned(
+                            bottom: 8,
+                            left: 0,
+                            right: 0,
+                            child: Center(child: _HomeIndicator()),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/services.dart';
+import '../core/storage/local_files.dart';
 import '../core/util/ids.dart';
 import 'desktop_test_platform.dart';
 
@@ -55,8 +56,16 @@ class _DeveloperSectionState extends ConsumerState<DeveloperSection> {
       type: FileType.custom,
       allowedExtensions: DesktopTestPlatform.audioExtensions,
     );
-    final path = files.isEmpty ? null : files.single.path;
-    if (path != null) setState(() => widget.platform.customAudioPath = path);
+    if (files.isEmpty) return;
+    final f = files.single;
+    var path = f.path;
+    // Browser: no file path, only the bytes. Keep them in the in-memory file store.
+    if (path == null) {
+      path = '/picked/${f.name}';
+      await localFiles.writeBytes(path, await f.readAsBytes());
+    }
+    final picked = path;
+    setState(() => widget.platform.customAudioPath = picked);
   }
 
   @override

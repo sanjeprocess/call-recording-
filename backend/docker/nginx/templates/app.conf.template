@@ -49,6 +49,9 @@ server {
   limit_conn connperip 30;
   client_max_body_size 128k;
 
+  # Local testing only: docker-compose.local.yml mounts extra locations here (empty in prod).
+  include /etc/nginx/snippets/local/*.conf;
+
   # Readiness is internal only.
   location = /health/ready { return 404; }
 

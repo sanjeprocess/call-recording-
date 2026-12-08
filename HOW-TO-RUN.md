@@ -31,6 +31,19 @@ Type a password of **at least 12 characters**. The typing is hidden; that's norm
 
 ## Part 2: start the app (frontend)
 
+You can run the app in **Chrome** (easiest, no Developer Mode needed) or as a **Windows app**.
+
+**Option A: in Chrome.** Double-click `frontend\build-web.bat`.
+
+- The first build takes about 3 minutes. Then Chrome opens **https://localhost/app/**.
+- Accept the local certificate warning once (*Advanced → Proceed to localhost*).
+- The app opens in phone view. Use the mouse as your finger.
+- After changing code, run `build-web.bat` again and press Ctrl+F5.
+- In the browser, recordings are kept in memory until they're uploaded, and a page reload
+  clears ones that aren't uploaded yet. Your sign-in is kept.
+
+**Option B: as a Windows app** (needs Developer Mode, one-time setup step 2).
+
 **Step 3.** Double-click `frontend\run-windows-fast.bat`. (Use `run-windows.bat` instead if you
 want hot reload while changing code.)
 The first build takes a few minutes; then the app window opens.

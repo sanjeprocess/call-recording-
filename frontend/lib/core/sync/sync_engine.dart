@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart' show SecretBoxAuthenticationError;
@@ -10,6 +9,7 @@ import '../api/api_exception.dart';
 import '../api/backend_api.dart';
 import '../constants.dart';
 import '../crypto/file_cipher.dart';
+import '../storage/local_files.dart';
 
 enum SyncPhase { idle, syncing, waitingForNetwork, serverFull, needsLogin }
 
@@ -113,7 +113,7 @@ class SyncEngine {
 
   Future<(_Next, SyncState?)> _upload(LocalRecording r) async {
     final path = r.encPath;
-    if (path == null || !File(path).existsSync()) {
+    if (path == null || !await localFiles.exists(path)) {
       repo.markFailed(r.id, 'The local copy is missing');
       return (_Next.continueQueue, null);
     }
@@ -172,7 +172,7 @@ class SyncEngine {
     } on FormatException {
       repo.markFailed(r.id, 'The local copy is damaged');
       return (_Next.continueQueue, null);
-    } on FileSystemException {
+    } on LocalFileException {
       repo.markFailed(r.id, 'The local copy could not be read');
       return (_Next.continueQueue, null);
     }
@@ -180,8 +180,7 @@ class SyncEngine {
 
   Future<(_Next, SyncState?)> _finish(LocalRecording r, String path) async {
     repo.markUploaded(r.id);
-    final f = File(path);
-    if (await f.exists()) await f.delete();
+    await localFiles.delete(path);
     return (_Next.continueQueue, null);
   }
 
