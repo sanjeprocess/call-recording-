@@ -24,7 +24,12 @@ die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run as root (type: sudo -i)"
 [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
-  die "usage: $0 <domain>   (for example calls.example.com, lowercase)"
+  die "usage: $0 <domain>   (for example calls.example.com, lowercase; or the server's IP for testing)"
+# IP mode (no domain yet, TESTING ONLY): self-signed certificate for the IP. Only an app
+# built to trust exactly that certificate (dev flavor) can connect. Run again with the
+# domain later to switch to a real Let's Encrypt certificate.
+IPMODE=0
+[[ "$DOMAIN" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && IPMODE=1
 [[ -f $S/workhub24.json && -f $S/wh24.env ]] ||
   die "create $S/workhub24.json and $S/wh24.env first (see the comment at the top of this script)"
 
@@ -57,7 +62,9 @@ ufw --force enable >/dev/null
 
 step "DNS check"
 MYIP="$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
-DNSIP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)"
+if [[ $IPMODE == 1 ]]; then DNSIP="$DOMAIN"; else
+  DNSIP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}' || true)"
+fi
 [[ "$DNSIP" == "$MYIP" ]] ||
   die "$DOMAIN points to '${DNSIP:-nothing}' but this server is $MYIP. Fix the DNS A record, wait a few minutes, run again."
 echo "$DOMAIN -> $MYIP  OK"
@@ -123,12 +130,35 @@ chmod 600 $S/.env
 # One short command for later: callsync ps | logs worker | restart ...
 COMPOSE_FILES="-f docker-compose.yml"
 grep -q '^WH24_ATTACH_AUDIO=true' $S/.env && COMPOSE_FILES="$COMPOSE_FILES -f docker-compose.attachments.yml"
+if [[ $IPMODE == 1 ]]; then
+  # Clients send no TLS server name for an IP, so drop the "reject unknown hostnames"
+  # default server; the main server (server_name = the IP) then answers.
+  mkdir -p $S/nginx-empty
+  cat > $S/compose-ip.yml <<EOF
+services:
+  nginx:
+    volumes:
+      - $S/nginx-empty:/etc/nginx/snippets/default-server:ro
+EOF
+  COMPOSE_FILES="$COMPOSE_FILES -f $S/compose-ip.yml"
+fi
 cat > /usr/local/bin/callsync <<EOF
 #!/usr/bin/env bash
 cd "$BACKEND" && exec docker compose $COMPOSE_FILES --env-file $S/.env "\$@"
 EOF
 chmod 755 /usr/local/bin/callsync
 
+if [[ $IPMODE == 1 ]]; then
+  step "Self-signed certificate for $DOMAIN (testing only)"
+  L=/etc/letsencrypt/live/$DOMAIN
+  if [[ ! -f $L/fullchain.pem ]]; then
+    mkdir -p "$L"
+    (umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=$DOMAIN" \
+      -addext "subjectAltName=IP:$DOMAIN" -keyout "$L/privkey.pem" -out "$L/fullchain.pem" 2>/dev/null)
+    chmod 644 "$L/fullchain.pem"
+  fi
+  openssl x509 -in "$L/fullchain.pem" -noout -fingerprint -sha256
+else
 step "HTTPS certificate (Let's Encrypt)"
 if [[ ! -f /etc/letsencrypt/live/$DOMAIN/fullchain.pem ]]; then
   callsync stop nginx >/dev/null 2>&1 || true # frees port 80 for the first request
@@ -147,6 +177,7 @@ cat > /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh <<'EOF'
 docker exec call-sync-nginx-1 nginx -s reload
 EOF
 chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+fi
 
 step "Build and start (the first build takes about 10 minutes)"
 callsync up -d --build --wait
@@ -163,9 +194,14 @@ chmod 755 /etc/cron.daily/call-sync-backup
 
 step "Checks"
 callsync ps
-curl -fsS "https://$DOMAIN/health" && echo "  <- public health check OK"
-certbot renew --dry-run >/dev/null 2>&1 && echo "Certificate auto-renewal: OK" ||
-  echo "WARNING: certificate renewal test failed (run: certbot renew --dry-run)"
+if [[ $IPMODE == 1 ]]; then
+  curl -fsSk "https://$DOMAIN/health" && echo "  <- health check OK (self-signed, testing only)"
+  echo "Later, with a domain:  bash $0 calls.example.com"
+else
+  curl -fsS "https://$DOMAIN/health" && echo "  <- public health check OK"
+  certbot renew --dry-run >/dev/null 2>&1 && echo "Certificate auto-renewal: OK" ||
+    echo "WARNING: certificate renewal test failed (run: certbot renew --dry-run)"
+fi
 
 cat <<EOF
 
