@@ -183,9 +183,9 @@ void main() {
     expect(s.deviceId, isNot(oldId));
   });
 
-  test('refuses audio types the server does not accept', () async {
+  test('refuses audio types the server does not accept, and deletes the plain copy', () async {
     final f = File('${dir.path}/x.wav')..writeAsBytesSync([1, 2, 3]);
-    expect(
+    await expectLater(
       () => s.capture.import(
         CapturedRecording(
           path: f.path,
@@ -197,5 +197,7 @@ void main() {
       ),
       throwsArgumentError,
     );
+    expect(f.existsSync(), isFalse);
+    expect(s.recordings.all(), isEmpty);
   });
 }

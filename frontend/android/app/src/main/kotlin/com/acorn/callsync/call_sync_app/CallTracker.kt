@@ -54,6 +54,7 @@ internal object CallTracker {
                     CallStore.save(ctx, cur.copy(number = number))
                 }
                 CallOverlay.show(ctx)
+                CallNotice.inCall(ctx)
             }
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (cur == null) {
@@ -69,9 +70,11 @@ internal object CallTracker {
                     CallStore.save(ctx, cur.copy(number = number))
                 }
                 CallOverlay.show(ctx)
+                CallNotice.inCall(ctx)
             }
             TelephonyManager.EXTRA_STATE_IDLE -> {
                 CallOverlay.hide(ctx)
+                CallNotice.callEnded(ctx)
                 if (cur == null) return
                 CallStore.clearCurrent(ctx)
                 if (!cur.answered || !cur.keep) {
@@ -80,6 +83,7 @@ internal object CallTracker {
                 }
                 CallStore.addPending(ctx, cur, endedAt = now)
                 CallStore.note(ctx, "call kept: looking for the recorder file (waiting=${CallStore.pending(ctx).length()})")
+                CallNotice.followRecording(ctx, cur.startedAt, now)
                 // Bring the app up so it imports and uploads the recording straight away.
                 // Allowed from the background because the user granted "display over other apps".
                 if (!MainActivity.visible && Settings.canDrawOverlays(ctx)) {
@@ -212,6 +216,15 @@ internal object CallStore {
 
     fun events(c: Context): JSONArray =
         runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrElse { JSONArray() }
+
+    /** The last kept call whose recorder file has a type the server does not accept. */
+    fun setUnsupported(c: Context, start: Long, mime: String) {
+        prefs(c).edit().putLong("unsupported_start", start).putString("unsupported_mime", mime).commit()
+    }
+
+    fun unsupportedStart(c: Context): Long = prefs(c).getLong("unsupported_start", -1)
+
+    fun unsupportedMime(c: Context): String? = prefs(c).getString("unsupported_mime", null)
 
     /** MediaStore ids already imported, so one file is never imported twice. */
     fun importedIds(c: Context): MutableList<Long> {

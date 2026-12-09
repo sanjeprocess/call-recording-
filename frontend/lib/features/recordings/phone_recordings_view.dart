@@ -153,6 +153,11 @@ class _RecordingCheckViewState extends ConsumerState<RecordingCheckView> {
                 'Allow "Display over other apps" for Call Recorder.',
               ),
               row(
+                c.notifications,
+                'Call pop-ups (notifications)',
+                'Allow "Notifications" in Settings > Apps > Call Recorder.',
+              ),
+              row(
                 c.battery,
                 'Runs in the background (battery)',
                 'Settings > Apps > Call Recorder > Battery > No restrictions '

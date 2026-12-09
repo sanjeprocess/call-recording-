@@ -36,6 +36,11 @@ internal object RecordingFinder {
     private const val SWEEP_MAX_AGE_S = 2 * 86_400L
     private const val SWEEP_MAX = 20
 
+    /** The mime types the backend accepts (backend ALLOWED_MIME_TYPES, app kAllowedMimeTypes). */
+    private val SUPPORTED = setOf("audio/mp4", "audio/m4a", "audio/amr", "audio/mpeg", "audio/aac", "audio/ogg")
+
+    enum class State { IMPORTED, ON_PHONE, UNSUPPORTED, NONE }
+
     private class Match(
         val id: Long,
         val mime: String,
@@ -79,6 +84,13 @@ internal object RecordingFinder {
             val match = runCatching { find(ctx, start, end, imported) }
                 .onFailure { CallStore.note(ctx, "search failed: ${it.javaClass.simpleName}") }
                 .getOrNull()
+            if (match != null && !supported(match)) {
+                // Never upload-able: report it once and stop waiting for this call.
+                CallStore.note(ctx, "recorder file type ${match.mime} (.${ext(match)}) is not supported, skipped")
+                imported.add(match.id)
+                CallStore.setUnsupported(ctx, start, match.mime)
+                continue
+            }
             val copied = match?.let {
                 runCatching { copy(ctx, it) }
                     .onFailure { t -> CallStore.note(ctx, "copy failed: ${t.javaClass.simpleName}") }
@@ -112,7 +124,15 @@ internal object RecordingFinder {
         val imported = CallStore.importedIds(ctx)
         val found = mutableListOf<Match>()
         query(ctx, since, null) { m -> if (m.id !in imported && found.size < SWEEP_MAX) found.add(m) }
-        if (found.isEmpty()) return emptyList()
+        for (m in found.filter { !supported(it) }) {
+            CallStore.note(ctx, "recorder file type ${m.mime} (.${ext(m)}) is not supported, skipped")
+            imported.add(m.id)
+        }
+        found.retainAll { supported(it) }
+        if (found.isEmpty()) {
+            CallStore.setImportedIds(ctx, imported)
+            return emptyList()
+        }
         val out = mutableListOf<Map<String, Any?>>()
         for (m in found) {
             val copied = runCatching { copy(ctx, m) }
@@ -133,9 +153,9 @@ internal object RecordingFinder {
         return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
     }
 
-    private fun find(ctx: Context, startMs: Long, endMs: Long, imported: List<Long>): Match? {
+    private fun find(ctx: Context, startMs: Long, endMs: Long, imported: List<Long>, quiet: Boolean = false): Match? {
         if (!canReadAudio(ctx)) {
-            CallStore.note(ctx, "cannot look for the recorder file: no permission for audio files")
+            if (!quiet) CallStore.note(ctx, "cannot look for the recorder file: no permission for audio files")
             return null
         }
         val from = startMs / 1000 - BEFORE_START_S
@@ -153,8 +173,20 @@ internal object RecordingFinder {
                 best = m
             }
         }
-        if (best == null) CallStore.note(ctx, "no recorder file yet (call recordings around that time: $seen)")
+        if (best == null && !quiet) CallStore.note(ctx, "no recorder file yet (call recordings around that time: $seen)")
         return best
+    }
+
+    /**
+     * How the recording of a kept call is doing (CallNotice, after the call): the app already
+     * imported it, the recorder file is on the phone, or nothing yet. Read-only.
+     */
+    fun state(ctx: Context, startMs: Long, endMs: Long): State {
+        val pending = CallStore.pending(ctx)
+        val waiting = (0 until pending.length()).any { pending.getJSONObject(it).optLong("start") == startMs }
+        if (!waiting) return if (CallStore.unsupportedStart(ctx) == startMs) State.UNSUPPORTED else State.IMPORTED
+        val m = find(ctx, startMs, endMs, CallStore.importedIds(ctx), quiet = true) ?: return State.NONE
+        return if (supported(m)) State.ON_PHONE else State.UNSUPPORTED
     }
 
     // ---------------------------------------------------------------- by hand
@@ -192,6 +224,10 @@ internal object RecordingFinder {
             null,
         )?.use { c -> if (c.moveToFirst()) match = read(c) }
         val m = match ?: return null
+        if (!supported(m)) {
+            CallStore.note(ctx, "recorder file type ${m.mime} (.${ext(m)}) is not supported")
+            return null
+        }
         val copied = copy(ctx, m)
         imported.add(m.id)
         CallStore.setImportedIds(ctx, imported)
@@ -217,6 +253,7 @@ internal object RecordingFinder {
             "audioFiles" to canReadAudio(ctx),
             "overlay" to Settings.canDrawOverlays(ctx),
             "battery" to MainActivity.ignoresBatteryLimits(ctx),
+            "notifications" to (Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)),
             "recorderFiles" to recentCount,
             "waiting" to CallStore.pending(ctx).length(),
             "events" to List(events.length()) { events.getString(it) },
@@ -224,6 +261,10 @@ internal object RecordingFinder {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private fun supported(m: Match) = mimeOf(m) in SUPPORTED
+
+    private fun ext(m: Match) = m.name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(5).lowercase()
 
     private fun canReadAudio(ctx: Context): Boolean {
         val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE

@@ -65,6 +65,14 @@ class CaptureService {
     _setSaving(_saving + 1);
     try {
       return await _import(c);
+    } catch (_) {
+      // Never leave an unencrypted copy behind when the import fails.
+      if (c.deleteSourceAfterImport) {
+        try {
+          await localFiles.delete(c.path);
+        } catch (_) {}
+      }
+      rethrow;
     } finally {
       _setSaving(_saving - 1);
     }

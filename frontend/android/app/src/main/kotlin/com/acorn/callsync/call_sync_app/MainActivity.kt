@@ -180,8 +180,24 @@ class MainActivity : FlutterActivity() {
                 finishPermissionRequest()
             }
             // Keep following calls in the background from now on (no-op when running).
-            else -> CallService.start(applicationContext)
+            else -> {
+                CallService.start(applicationContext)
+                askNotificationsOnce()
+            }
         }
+    }
+
+    /**
+     * Installs that granted everything before the call pop-ups existed were never asked for
+     * notifications (they are optional, so hasAll() ignores them). Ask once.
+     */
+    private fun askNotificationsOnce() {
+        if (optional.isEmpty() || !hasRuntime()) return
+        if (optional.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return
+        val p = getSharedPreferences("callsync_ui", Context.MODE_PRIVATE)
+        if (p.getBoolean("asked_notifications", false)) return
+        p.edit().putBoolean("asked_notifications", true).apply()
+        requestPermissions(optional, NOTIFY_CODE)
     }
 
     override fun onPause() {
@@ -214,6 +230,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_CODE = 4711
+        private const val NOTIFY_CODE = 4712
 
         /** Whether the app is on screen (CallTracker opens it after a kept call otherwise). */
         @Volatile
