@@ -142,6 +142,28 @@ services:
 EOF
   COMPOSE_FILES="$COMPOSE_FILES -f $S/compose-ip.yml"
 fi
+# App download link: an APK copied to /data/download/CallSync.apk is served at
+# https://<server>/download/CallSync.apk (nothing else in that folder is reachable).
+mkdir -p /data/download $S/nginx-download
+chmod 755 /data/download
+cat > $S/nginx-download/download.conf <<'EOF'
+location = /download/CallSync.apk {
+  root /usr/share/nginx;
+  types { }
+  default_type application/vnd.android.package-archive;
+  include /etc/nginx/snippets/security-headers.conf;
+  add_header Content-Disposition 'attachment; filename="CallSync.apk"' always;
+  add_header Cache-Control "no-cache" always;
+}
+EOF
+cat > $S/compose-download.yml <<EOF
+services:
+  nginx:
+    volumes:
+      - $S/nginx-download:/etc/nginx/snippets/local:ro
+      - /data/download:/usr/share/nginx/download:ro
+EOF
+COMPOSE_FILES="$COMPOSE_FILES -f $S/compose-download.yml"
 cat > /usr/local/bin/callsync <<EOF
 #!/usr/bin/env bash
 cd "$BACKEND" && exec docker compose $COMPOSE_FILES --env-file $S/.env "\$@"
