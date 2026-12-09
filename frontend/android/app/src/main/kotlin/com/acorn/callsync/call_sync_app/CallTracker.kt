@@ -37,6 +37,9 @@ internal object CallTracker {
     fun onState(ctx: Context, state: String, number: String?) {
         val now = System.currentTimeMillis()
         val cur = CallStore.current(ctx)
+        // Repeated "idle" (the service and the broadcast both report it, and the service
+        // reports the current state when it starts): nothing to do.
+        if (state == TelephonyManager.EXTRA_STATE_IDLE && cur == null) return
         CallStore.note(
             ctx,
             "call $state tracked=${cur != null} answered=${cur?.answered} record=${cur?.keep} " +

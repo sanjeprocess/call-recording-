@@ -76,6 +76,7 @@ class RecordingCheck {
     required this.callLog,
     required this.audioFiles,
     required this.overlay,
+    this.battery = true,
     required this.recorderFiles,
     required this.waiting,
     required this.events,
@@ -85,6 +86,9 @@ class RecordingCheck {
   final bool callLog;
   final bool audioFiles;
   final bool overlay;
+
+  /// Allowed to run in the background without battery limits (so calls are not missed).
+  final bool battery;
 
   /// Call recordings the phone saved in the last 7 days.
   final int recorderFiles;

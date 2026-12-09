@@ -110,6 +110,7 @@ class AndroidNativePlatform with WidgetsBindingObserver implements NativePlatfor
       callLog: m['callLog'] == true,
       audioFiles: m['audioFiles'] == true,
       overlay: m['overlay'] == true,
+      battery: m['battery'] == true,
       recorderFiles: (m['recorderFiles'] as int?) ?? 0,
       waiting: (m['waiting'] as int?) ?? 0,
       events: [for (final e in (m['events'] as List?) ?? const []) e.toString()],

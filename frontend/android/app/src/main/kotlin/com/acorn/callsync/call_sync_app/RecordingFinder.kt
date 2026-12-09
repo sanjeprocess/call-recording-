@@ -216,6 +216,7 @@ internal object RecordingFinder {
             "callLog" to has(Manifest.permission.READ_CALL_LOG),
             "audioFiles" to canReadAudio(ctx),
             "overlay" to Settings.canDrawOverlays(ctx),
+            "battery" to MainActivity.ignoresBatteryLimits(ctx),
             "recorderFiles" to recentCount,
             "waiting" to CallStore.pending(ctx).length(),
             "events" to List(events.length()) { events.getString(it) },

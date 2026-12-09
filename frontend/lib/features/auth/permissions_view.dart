@@ -10,9 +10,9 @@ enum PermissionStep { checking, needed, done }
 
 /// CONTROLLER: phone permissions, asked once right after the first sign-in.
 class PermissionsController extends Notifier<PermissionStep> {
-  // v2: the floating Record button and call-recorder access were added, so phones that
-  // already answered the first version are asked once more.
-  static const _askedKey = 'permissions_asked_v2';
+  // Bumped when new permissions are added, so phones that answered an older version are
+  // asked once more (v2: overlay + call recordings; v3: notifications + background use).
+  static const _askedKey = 'permissions_asked_v3';
 
   AppServices get _s => ref.read(servicesProvider);
 
@@ -103,7 +103,7 @@ class PermissionsView extends ConsumerWidget {
                     Icons.call_received,
                     'Customer calls',
                     'The app follows your calls, even when it is closed, and shows a small '
-                        '"Recording" badge on the call screen. Next, allow "Display over other apps".',
+                        '"Recording" badge on the call screen. Next, allow "Display over other apps" and running in the background.',
                   ),
                   reason(
                     Icons.contact_phone_outlined,

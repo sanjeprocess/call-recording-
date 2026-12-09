@@ -123,6 +123,7 @@ void main() {
         'callLog': false,
         'audioFiles': true,
         'overlay': false,
+        'battery': false,
         'recorderFiles': 4,
         'waiting': 1,
         'events': ['09/12 11:30:00  call RINGING', '09/12 11:31:00  Record pressed'],
@@ -132,6 +133,7 @@ void main() {
     expect(c.phoneState, isTrue);
     expect(c.callLog, isFalse);
     expect(c.overlay, isFalse);
+    expect(c.battery, isFalse);
     expect(c.recorderFiles, 4);
     expect(c.waiting, 1);
     expect(c.events, hasLength(2));

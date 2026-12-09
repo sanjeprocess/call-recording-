@@ -153,6 +153,12 @@ class _RecordingCheckViewState extends ConsumerState<RecordingCheckView> {
                 'Allow "Display over other apps" for Call Recorder.',
               ),
               row(
+                c.battery,
+                'Runs in the background (battery)',
+                'Settings > Apps > Call Recorder > Battery > No restrictions '
+                    '(and allow Auto-start if your phone has it).',
+              ),
+              row(
                 c.recorderFiles > 0,
                 "Phone's call recorder (${c.recorderFiles} recordings in 7 days)",
                 "Turn on your phone's automatic call recording: Phone app > Settings > Call recording.",

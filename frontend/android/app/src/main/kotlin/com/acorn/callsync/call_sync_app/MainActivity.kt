@@ -1,6 +1,8 @@
 package com.acorn.callsync.call_sync_app
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
@@ -39,8 +42,11 @@ class MainActivity : FlutterActivity() {
         // The audio files the phone's call recorder saves.
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE,
     )
+    /** Asked together with [permissions] but not required (the service runs without it). */
+    private val optional = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var awaitingOverlaySettings = false
+    private var awaitingBatterySettings = false
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var calls: CallStateWatcher? = null
@@ -80,7 +86,7 @@ class MainActivity : FlutterActivity() {
                     } else {
                         pendingPermissionResult?.success(hasAll())
                         pendingPermissionResult = result
-                        if (hasRuntime()) askOverlay() else requestPermissions(permissions, REQUEST_CODE)
+                        if (hasRuntime()) askOverlay() else requestPermissions(permissions + optional, REQUEST_CODE)
                     }
                 }
                 "collectRecordings" -> worker.execute {
@@ -132,24 +138,49 @@ class MainActivity : FlutterActivity() {
     /** "Display over other apps" is a settings page, not a dialog. Finishes in onResume. */
     private fun askOverlay() {
         if (Settings.canDrawOverlays(this)) {
-            finishPermissionRequest()
+            askBattery()
             return
         }
         awaitingOverlaySettings = true
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
 
+    /** "Allow the app to always run in the background?" (a system dialog). */
+    @SuppressLint("BatteryLife")
+    private fun askBattery() {
+        if (ignoresBatteryLimits(this)) {
+            finishPermissionRequest()
+            return
+        }
+        awaitingBatterySettings = true
+        runCatching {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }.onFailure {
+            awaitingBatterySettings = false
+            finishPermissionRequest()
+        }
+    }
+
     private fun finishPermissionRequest() {
         pendingPermissionResult?.success(hasAll())
         pendingPermissionResult = null
+        CallService.start(applicationContext)
     }
 
     override fun onResume() {
         super.onResume()
         visible = true
-        if (awaitingOverlaySettings) {
-            awaitingOverlaySettings = false
-            finishPermissionRequest()
+        when {
+            awaitingOverlaySettings -> {
+                awaitingOverlaySettings = false
+                askBattery()
+            }
+            awaitingBatterySettings -> {
+                awaitingBatterySettings = false
+                finishPermissionRequest()
+            }
+            // Keep following calls in the background from now on (no-op when running).
+            else -> CallService.start(applicationContext)
         }
     }
 
@@ -187,6 +218,9 @@ class MainActivity : FlutterActivity() {
         /** Whether the app is on screen (CallTracker opens it after a kept call otherwise). */
         @Volatile
         var visible = false
+
+        fun ignoresBatteryLimits(ctx: Context): Boolean =
+            ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) == true
     }
 }
 
