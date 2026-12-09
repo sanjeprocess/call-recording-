@@ -21,14 +21,30 @@ import kotlin.math.abs
 internal object CallOverlay {
     private var view: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var createdAt = 0L
 
     private fun dp(ctx: Context, v: Float) =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, ctx.resources.displayMetrics).toInt()
 
     fun show(ctx: Context) {
         val app = ctx.applicationContext
-        if (!Settings.canDrawOverlays(app)) return
-        if (view == null) runCatching { create(app) }
+        if (!Settings.canDrawOverlays(app)) {
+            CallStore.note(app, "floating button not shown: \"Display over other apps\" is off")
+            return
+        }
+        // The system can drop the window (screen off, lock screen, app switch): add it again.
+        // (A new window attaches on the next frame, so only check after a moment.)
+        val v = view
+        if (v != null && !v.isAttachedToWindow && System.currentTimeMillis() - createdAt > 1_500) {
+            runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
+            view = null
+            params = null
+            CallStore.note(app, "floating button was removed by the system; showing it again")
+        }
+        if (view == null) {
+            runCatching { create(app) }
+                .onFailure { CallStore.note(app, "floating button failed: ${it.javaClass.simpleName}") }
+        }
         refresh(app)
     }
 
@@ -63,7 +79,15 @@ internal object CallOverlay {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            // SHOW_WHEN_LOCKED: an incoming call with the screen off shows the call screen on
+            // top of the lock screen; without this flag the button stays hidden behind it.
+            @Suppress("DEPRECATION")
+            (
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+            ),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.END
@@ -95,6 +119,7 @@ internal object CallOverlay {
             true
         }
         wm.addView(v, p)
+        createdAt = System.currentTimeMillis()
         view = v
         params = p
     }
