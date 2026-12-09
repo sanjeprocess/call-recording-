@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.CallLog
 import android.provider.MediaStore
+import android.util.Log
 import org.json.JSONArray
 import java.io.File
 import java.util.UUID
@@ -28,6 +29,7 @@ internal object RecordingFinder {
     fun collect(ctx: Context): List<Map<String, Any?>> {
         val pending = CallStore.pending(ctx)
         if (pending.length() == 0) return emptyList()
+        Log.i(CallTracker.TAG, "collect: pending=${pending.length()} canReadAudio=${canReadAudio(ctx)}")
         val imported = CallStore.importedIds(ctx)
         val stillPending = JSONArray()
         val out = mutableListOf<Map<String, Any?>>()
@@ -36,8 +38,18 @@ internal object RecordingFinder {
             val e = pending.getJSONObject(i)
             val start = e.getLong("start")
             val end = e.getLong("end")
-            val match = runCatching { find(ctx, start, end, imported) }.getOrNull()
-            val copied = match?.let { runCatching { copy(ctx, it) }.getOrNull() }
+            val match = runCatching { find(ctx, start, end, imported) }
+                .onFailure { Log.w(CallTracker.TAG, "collect: search failed ${it.javaClass.simpleName}") }
+                .getOrNull()
+            val copied = match?.let {
+                runCatching { copy(ctx, it) }
+                    .onFailure { e -> Log.w(CallTracker.TAG, "collect: copy failed ${e.javaClass.simpleName}") }
+                    .getOrNull()
+            }
+            Log.i(
+                CallTracker.TAG,
+                "collect: found=${match != null} copied=${copied != null} mime=${match?.mime} ageS=${(now - end) / 1000}",
+            )
             if (match != null && copied != null) {
                 imported.add(match.id)
                 val number = (if (e.isNull("number")) null else e.getString("number")) ?: numberFromCallLog(ctx, start, end)
@@ -80,6 +92,7 @@ internal object RecordingFinder {
         val to = endMs / 1000 + AFTER_END_S
         var best: Match? = null
         var bestScore = Long.MAX_VALUE
+        var seen = 0
         ctx.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             cols.toTypedArray(),
@@ -89,6 +102,7 @@ internal object RecordingFinder {
         )?.use { c ->
             val iRec = c.getColumnIndex("is_recording")
             while (c.moveToNext()) {
+                seen++
                 val id = c.getLong(0)
                 if (id in imported) continue
                 val name = c.getString(1) ?: ""
@@ -105,6 +119,7 @@ internal object RecordingFinder {
                 }
             }
         }
+        Log.i(CallTracker.TAG, "collect: audio files in time window=$seen")
         return best
     }
 

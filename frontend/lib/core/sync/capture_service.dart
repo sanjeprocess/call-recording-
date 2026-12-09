@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../features/recordings/recording.dart';
@@ -43,7 +44,15 @@ class CaptureService {
 
   void start() {
     _sub ??= platform.recordings.listen(
-      (c) => unawaited(import(c).then((_) {}, onError: (Object _) {})),
+      (c) => unawaited(
+        import(c).then(
+          (_) => debugPrint('CallSync: recording saved'),
+          // Diagnostics only: the error type/message (mime or size), never paths or numbers.
+          onError: (Object e) => debugPrint(
+            'CallSync: recording not saved: ${e is ArgumentError ? e.message : e.runtimeType}',
+          ),
+        ),
+      ),
     );
   }
 

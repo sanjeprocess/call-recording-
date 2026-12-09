@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.telephony.TelephonyManager
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,9 +30,17 @@ class CallReceiver : BroadcastReceiver() {
 }
 
 internal object CallTracker {
+    /** Diagnostics only: never logs numbers, paths or audio. */
+    const val TAG = "CallSync"
+
     fun onState(ctx: Context, state: String, number: String?) {
         val now = System.currentTimeMillis()
         val cur = CallStore.current(ctx)
+        Log.i(
+            TAG,
+            "call state=$state tracked=${cur != null} dir=${cur?.direction} answered=${cur?.answered} " +
+                "keep=${cur?.keep} hasNumber=${number != null} overlayAllowed=${Settings.canDrawOverlays(ctx)}",
+        )
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 if (cur == null) {
@@ -60,8 +69,12 @@ internal object CallTracker {
                 CallOverlay.hide(ctx)
                 if (cur == null) return
                 CallStore.clearCurrent(ctx)
-                if (!cur.answered || !cur.keep) return
+                if (!cur.answered || !cur.keep) {
+                    Log.i(TAG, "call ended, not kept (answered=${cur.answered} keep=${cur.keep})")
+                    return
+                }
                 CallStore.addPending(ctx, cur, endedAt = now)
+                Log.i(TAG, "call kept: waiting for the recorder file (pending=${CallStore.pending(ctx).length()})")
                 // Bring the app up so it imports and uploads the recording straight away.
                 // Allowed from the background because the user granted "display over other apps".
                 if (!MainActivity.visible && Settings.canDrawOverlays(ctx)) {
@@ -80,6 +93,7 @@ internal object CallTracker {
     fun keep(ctx: Context) {
         val cur = CallStore.current(ctx) ?: return
         if (!cur.keep) CallStore.save(ctx, cur.copy(keep = true))
+        Log.i(TAG, "record pressed")
         CallOverlay.refresh(ctx)
     }
 }
