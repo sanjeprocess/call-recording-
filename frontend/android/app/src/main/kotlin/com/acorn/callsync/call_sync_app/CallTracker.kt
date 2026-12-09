@@ -181,7 +181,13 @@ internal object CallStore {
         return if (fresh) n else null
     }
 
-    fun addPending(c: Context, cur: Current, endedAt: Long) {
+    /**
+     * The pending list is changed from the main thread (call ended) and the finder's worker
+     * thread at the same moment; every read-modify-write holds this lock so no call is lost.
+     */
+    private val pendingLock = Any()
+
+    fun addPending(c: Context, cur: Current, endedAt: Long) = synchronized(pendingLock) {
         val list = pending(c)
         list.put(
             JSONObject()
@@ -197,8 +203,33 @@ internal object CallStore {
     fun pending(c: Context): JSONArray =
         runCatching { JSONArray(prefs(c).getString("pending", "[]")) }.getOrElse { JSONArray() }
 
-    fun setPending(c: Context, list: JSONArray) {
+    private fun setPending(c: Context, list: JSONArray) {
         prefs(c).edit().putString("pending", list.toString()).commit()
+    }
+
+    /** Removes the calls with these start times, keeping any call added meanwhile. */
+    fun removePending(c: Context, starts: Set<Long>) = synchronized(pendingLock) {
+        if (starts.isEmpty()) return@synchronized
+        val now = pending(c)
+        val keep = JSONArray()
+        for (i in 0 until now.length()) {
+            val e = now.getJSONObject(i)
+            if (e.optLong("start") !in starts) keep.put(e)
+        }
+        setPending(c, keep)
+    }
+
+    /** Start times of kept calls whose recorder file was really found (last 20). */
+    fun markFound(c: Context, start: Long) {
+        val arr = runCatching { JSONArray(prefs(c).getString("found", "[]")) }.getOrElse { JSONArray() }
+        arr.put(start)
+        while (arr.length() > 20) arr.remove(0)
+        prefs(c).edit().putString("found", arr.toString()).commit()
+    }
+
+    fun wasFound(c: Context, start: Long): Boolean {
+        val arr = runCatching { JSONArray(prefs(c).getString("found", "[]")) }.getOrElse { JSONArray() }
+        return (0 until arr.length()).any { arr.optLong(it) == start }
     }
 
     /**

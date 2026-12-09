@@ -97,7 +97,7 @@ internal object CallNotice {
     /** A kept call ended: follow its recorder file and tell the user how it went. */
     fun followRecording(ctx: Context, startMs: Long, endMs: Long) {
         val app = ctx.applicationContext
-        post(app, AFTER_CALL_ID, "Saving the call recording…", "Looking for the recording of the call that just ended.", ongoing = false)
+        post(app, AFTER_CALL_ID, "Call ended: checking for the recording…", "Looking for the file your phone's call recorder saved.", ongoing = false)
         check(app, startMs, endMs, 0, found = false)
     }
 

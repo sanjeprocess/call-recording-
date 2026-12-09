@@ -62,8 +62,8 @@ class CallService : Service() {
         }
         val n = builder
             .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setContentTitle("Call Recorder is active")
-            .setContentText("Recorded calls are saved and uploaded automatically.")
+            .setContentTitle("Call Recorder is following your calls")
+            .setContentText("Calls your phone records are uploaded automatically.")
             .setContentIntent(open)
             .setOngoing(true)
             .build()

@@ -74,7 +74,7 @@ internal object RecordingFinder {
         val pending = CallStore.pending(ctx)
         if (pending.length() == 0) return emptyList()
         val imported = CallStore.importedIds(ctx)
-        val stillPending = JSONArray()
+        val done = mutableSetOf<Long>()
         val out = mutableListOf<Map<String, Any?>>()
         val now = System.currentTimeMillis()
         for (i in 0 until pending.length()) {
@@ -89,6 +89,7 @@ internal object RecordingFinder {
                 CallStore.note(ctx, "recorder file type ${match.mime} (.${ext(match)}) is not supported, skipped")
                 imported.add(match.id)
                 CallStore.setUnsupported(ctx, start, match.mime)
+                done.add(start)
                 continue
             }
             val copied = match?.let {
@@ -99,17 +100,18 @@ internal object RecordingFinder {
             if (match != null && copied != null) {
                 CallStore.note(ctx, "recorder file found (${match.mime}), saving")
                 imported.add(match.id)
+                CallStore.markFound(ctx, start)
+                done.add(start)
                 val number = (if (e.isNull("number")) null else e.getString("number"))
                     ?: numberFromFolder(match) ?: callLogNear(ctx, start, end)?.first
                 out.add(result(copied, match, e.getString("direction"), start, end - start, number))
-            } else if (now - end < GIVE_UP_MS) {
-                stillPending.put(e)
-            } else {
+            } else if (now - end >= GIVE_UP_MS) {
+                done.add(start)
                 CallStore.note(ctx, "stopped matching a call: its file was auto-added, or the phone's auto-record is off")
             }
         }
         CallStore.setImportedIds(ctx, imported)
-        CallStore.setPending(ctx, stillPending)
+        CallStore.removePending(ctx, done)
         return out
     }
 
@@ -184,7 +186,14 @@ internal object RecordingFinder {
     fun state(ctx: Context, startMs: Long, endMs: Long): State {
         val pending = CallStore.pending(ctx)
         val waiting = (0 until pending.length()).any { pending.getJSONObject(it).optLong("start") == startMs }
-        if (!waiting) return if (CallStore.unsupportedStart(ctx) == startMs) State.UNSUPPORTED else State.IMPORTED
+        if (!waiting) {
+            return when {
+                CallStore.unsupportedStart(ctx) == startMs -> State.UNSUPPORTED
+                // Only "saved" when the file was really found (not when the call was dropped).
+                CallStore.wasFound(ctx, startMs) -> State.IMPORTED
+                else -> State.NONE
+            }
+        }
         val m = find(ctx, startMs, endMs, CallStore.importedIds(ctx), quiet = true) ?: return State.NONE
         return if (supported(m)) State.ON_PHONE else State.UNSUPPORTED
     }
