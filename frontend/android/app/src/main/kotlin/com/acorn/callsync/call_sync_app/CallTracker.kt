@@ -36,10 +36,10 @@ internal object CallTracker {
     fun onState(ctx: Context, state: String, number: String?) {
         val now = System.currentTimeMillis()
         val cur = CallStore.current(ctx)
-        Log.i(
-            TAG,
-            "call state=$state tracked=${cur != null} dir=${cur?.direction} answered=${cur?.answered} " +
-                "keep=${cur?.keep} hasNumber=${number != null} overlayAllowed=${Settings.canDrawOverlays(ctx)}",
+        CallStore.note(
+            ctx,
+            "call $state tracked=${cur != null} answered=${cur?.answered} record=${cur?.keep} " +
+                "number=${number != null} button=${Settings.canDrawOverlays(ctx)}",
         )
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
@@ -70,11 +70,11 @@ internal object CallTracker {
                 if (cur == null) return
                 CallStore.clearCurrent(ctx)
                 if (!cur.answered || !cur.keep) {
-                    Log.i(TAG, "call ended, not kept (answered=${cur.answered} keep=${cur.keep})")
+                    CallStore.note(ctx, "call ended, NOT kept (answered=${cur.answered} record pressed=${cur.keep})")
                     return
                 }
                 CallStore.addPending(ctx, cur, endedAt = now)
-                Log.i(TAG, "call kept: waiting for the recorder file (pending=${CallStore.pending(ctx).length()})")
+                CallStore.note(ctx, "call kept: looking for the recorder file (waiting=${CallStore.pending(ctx).length()})")
                 // Bring the app up so it imports and uploads the recording straight away.
                 // Allowed from the background because the user granted "display over other apps".
                 if (!MainActivity.visible && Settings.canDrawOverlays(ctx)) {
@@ -93,7 +93,7 @@ internal object CallTracker {
     fun keep(ctx: Context) {
         val cur = CallStore.current(ctx) ?: return
         if (!cur.keep) CallStore.save(ctx, cur.copy(keep = true))
-        Log.i(TAG, "record pressed")
+        CallStore.note(ctx, "Record pressed")
         CallOverlay.refresh(ctx)
     }
 }
@@ -103,6 +103,7 @@ internal object CallStore {
     private const val PREFS = "callsync_calls"
     private const val PENDING_MAX = 50
     private const val EXPECT_WINDOW_MS = 60_000L
+    private const val EVENTS_MAX = 40
 
     data class Current(
         val direction: String,
@@ -182,6 +183,22 @@ internal object CallStore {
     fun setPending(c: Context, list: JSONArray) {
         prefs(c).edit().putString("pending", list.toString()).commit()
     }
+
+    /**
+     * Recent events for the in-app "Recording check" screen (newest last, max 40).
+     * Diagnostics only: never numbers, paths or audio.
+     */
+    fun note(c: Context, msg: String) {
+        Log.i(CallTracker.TAG, msg)
+        val list = events(c)
+        val t = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        list.put("$t  $msg")
+        while (list.length() > EVENTS_MAX) list.remove(0)
+        prefs(c).edit().putString("events", list.toString()).commit()
+    }
+
+    fun events(c: Context): JSONArray =
+        runCatching { JSONArray(prefs(c).getString("events", "[]")) }.getOrElse { JSONArray() }
 
     /** MediaStore ids already imported, so one file is never imported twice. */
     fun importedIds(c: Context): MutableList<Long> {

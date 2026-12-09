@@ -5,6 +5,7 @@ import '../../app/theme.dart';
 import '../../core/api/backend_api.dart';
 import '../../core/platform/native_platform.dart';
 import '../../core/util/ids.dart';
+import 'phone_recordings_view.dart';
 import 'recording.dart';
 import 'recording_player.dart';
 import 'recordings_controller.dart';
@@ -86,6 +87,21 @@ class _Empty extends StatelessWidget {
           const Text(
             'Calls you make from the Dialer tab, and incoming calls you choose to record, appear here and upload automatically.',
             textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            key: const Key('emptyAddPhoneRecordings'),
+            icon: const Icon(Icons.library_add_outlined),
+            label: const Text('Add from phone recordings'),
+            onPressed: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const PhoneRecordingsView())),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const RecordingCheckView())),
+            child: const Text('Recording check'),
           ),
         ],
       ),

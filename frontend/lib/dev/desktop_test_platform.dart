@@ -129,6 +129,16 @@ class DesktopTestPlatform implements NativePlatform {
 
   @override
   Future<PermissionState> requestPermissions() async => PermissionState.notNeeded;
+
+  // Simulated calls are always imported, so there is nothing to add by hand.
+  @override
+  Future<List<PhoneRecording>> phoneRecordings() async => const [];
+
+  @override
+  Future<bool> importPhoneRecording(int id) async => false;
+
+  @override
+  Future<RecordingCheck?> recordingCheck() async => null;
 }
 
 class _Call {

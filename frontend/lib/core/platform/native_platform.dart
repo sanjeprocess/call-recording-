@@ -52,6 +52,48 @@ class CapturedRecording {
   final bool deleteSourceAfterImport;
 }
 
+/// A call recording the phone's own recorder saved that the app has not imported yet
+/// (e.g. Record was not pressed). The user can add it by hand.
+class PhoneRecording {
+  const PhoneRecording({
+    required this.id,
+    required this.savedAt,
+    required this.durationSec,
+    this.phoneNumber,
+  });
+
+  final int id;
+  final DateTime savedAt;
+  final int durationSec;
+  final String? phoneNumber;
+}
+
+/// What the app can see, for the "Recording check" screen. [events] never contain
+/// numbers, paths or audio.
+class RecordingCheck {
+  const RecordingCheck({
+    required this.phoneState,
+    required this.callLog,
+    required this.audioFiles,
+    required this.overlay,
+    required this.recorderFiles,
+    required this.waiting,
+    required this.events,
+  });
+
+  final bool phoneState;
+  final bool callLog;
+  final bool audioFiles;
+  final bool overlay;
+
+  /// Call recordings the phone saved in the last 7 days.
+  final int recorderFiles;
+
+  /// Kept calls still waiting for their recorder file.
+  final int waiting;
+  final List<String> events;
+}
+
 enum PermissionState { granted, denied, notNeeded }
 
 abstract interface class NativePlatform {
@@ -79,4 +121,14 @@ abstract interface class NativePlatform {
 
   Future<PermissionState> permissions();
   Future<PermissionState> requestPermissions();
+
+  /// The phone recorder's recent call recordings not imported yet, newest first.
+  Future<List<PhoneRecording>> phoneRecordings();
+
+  /// Imports one of [phoneRecordings]; it then arrives on [recordings] like any other.
+  /// False if it is gone or was already imported.
+  Future<bool> importPhoneRecording(int id);
+
+  /// Permissions and recent call events, or null where the platform has none.
+  Future<RecordingCheck?> recordingCheck();
 }

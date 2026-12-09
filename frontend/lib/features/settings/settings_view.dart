@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/services.dart';
 import '../auth/auth_controller.dart';
+import '../recordings/phone_recordings_view.dart';
 import '../recordings/recordings_controller.dart';
 
 /// Dev builds inject the developer section here; null in prod.
@@ -35,6 +36,24 @@ class SettingsView extends ConsumerWidget {
             onPressed: () => ref.read(recordingsControllerProvider.notifier).syncNow(),
             child: const Text('Sync now'),
           ),
+        ),
+        ListTile(
+          key: const Key('addPhoneRecordings'),
+          leading: const Icon(Icons.library_add_outlined),
+          title: const Text('Add from phone recordings'),
+          subtitle: const Text("Calls your phone recorded that aren't in the app yet"),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => const PhoneRecordingsView())),
+        ),
+        ListTile(
+          key: const Key('recordingCheck'),
+          leading: const Icon(Icons.fact_check_outlined),
+          title: const Text('Recording check'),
+          subtitle: const Text('Why a call was or was not recorded'),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => const RecordingCheckView())),
         ),
         const ListTile(
           leading: Icon(Icons.lock_outline),

@@ -87,6 +87,27 @@ class MainActivity : FlutterActivity() {
                     val found = runCatching { RecordingFinder.collect(applicationContext) }.getOrElse { emptyList() }
                     main.post { result.success(found) }
                 }
+                "phoneRecordings" -> worker.execute {
+                    val list = runCatching { RecordingFinder.recent(applicationContext) }.getOrElse { emptyList() }
+                    main.post { result.success(list) }
+                }
+                "importPhoneRecording" -> {
+                    val id = (call.argument<Number>("id"))?.toLong()
+                    if (id == null) {
+                        result.error("BAD_ID", "invalid id", null)
+                    } else {
+                        worker.execute {
+                            val found = runCatching { RecordingFinder.importOne(applicationContext, id) }
+                                .onFailure { CallStore.note(applicationContext, "add by hand failed: ${it.javaClass.simpleName}") }
+                                .getOrNull()
+                            main.post { result.success(found) }
+                        }
+                    }
+                }
+                "recordingCheck" -> worker.execute {
+                    val check = runCatching { RecordingFinder.check(applicationContext) }.getOrElse { emptyMap() }
+                    main.post { result.success(check) }
+                }
                 else -> result.notImplemented()
             }
         }

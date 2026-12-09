@@ -61,25 +61,59 @@ class AndroidNativePlatform with WidgetsBindingObserver implements NativePlatfor
     try {
       final list = await _methods.invokeListMethod<Object?>('collectRecordings') ?? const [];
       for (final item in list) {
-        final m = Map<String, Object?>.from(item! as Map);
-        _found.add(
-          CapturedRecording(
-            path: m['path']! as String,
-            mimeType: m['mimeType']! as String,
-            direction: m['direction'] == 'incoming'
-                ? CallDirection.incoming
-                : CallDirection.outgoing,
-            startTime: DateTime.fromMillisecondsSinceEpoch(m['startMs']! as int),
-            durationSec: m['durationSec']! as int,
-            phoneNumber: m['number'] as String?,
-          ),
-        );
+        _found.add(_captured(Map<String, Object?>.from(item! as Map)));
       }
     } catch (_) {
       // Try again on the next call, resume or app start (never crash the timer).
     } finally {
       _collecting = false;
     }
+  }
+
+  static CapturedRecording _captured(Map<String, Object?> m) => CapturedRecording(
+    path: m['path']! as String,
+    mimeType: m['mimeType']! as String,
+    direction: m['direction'] == 'incoming' ? CallDirection.incoming : CallDirection.outgoing,
+    startTime: DateTime.fromMillisecondsSinceEpoch(m['startMs']! as int),
+    durationSec: m['durationSec']! as int,
+    phoneNumber: m['number'] as String?,
+  );
+
+  @override
+  Future<List<PhoneRecording>> phoneRecordings() async {
+    final list = await _methods.invokeListMethod<Object?>('phoneRecordings') ?? const [];
+    return list.map((item) {
+      final m = Map<String, Object?>.from(item! as Map);
+      return PhoneRecording(
+        id: m['id']! as int,
+        savedAt: DateTime.fromMillisecondsSinceEpoch(m['addedMs']! as int),
+        durationSec: m['durationSec']! as int,
+        phoneNumber: m['number'] as String?,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<bool> importPhoneRecording(int id) async {
+    final m = await _methods.invokeMapMethod<String, Object?>('importPhoneRecording', {'id': id});
+    if (m == null) return false;
+    _found.add(_captured(m));
+    return true;
+  }
+
+  @override
+  Future<RecordingCheck?> recordingCheck() async {
+    final m = await _methods.invokeMapMethod<String, Object?>('recordingCheck');
+    if (m == null || m.isEmpty) return null;
+    return RecordingCheck(
+      phoneState: m['phoneState'] == true,
+      callLog: m['callLog'] == true,
+      audioFiles: m['audioFiles'] == true,
+      overlay: m['overlay'] == true,
+      recorderFiles: (m['recorderFiles'] as int?) ?? 0,
+      waiting: (m['waiting'] as int?) ?? 0,
+      events: [for (final e in (m['events'] as List?) ?? const []) e.toString()],
+    );
   }
 
   @override
