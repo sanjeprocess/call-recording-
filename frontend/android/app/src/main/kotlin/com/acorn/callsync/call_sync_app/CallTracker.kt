@@ -13,10 +13,11 @@ import org.json.JSONObject
  * Follows every call, even when the app is closed (PHONE_STATE is a protected system
  * broadcast, so only Android can send it).
  *
- *  - ringing / off-hook: shows the floating Record button over the phone's call screen
- *  - idle: a call that was answered and marked "keep" becomes a pending import; the
- *    Flutter side then picks up the file the phone's call recorder saved
- *    (RecordingFinder) and encrypts it.
+ *  - ringing / off-hook: shows the floating "Recording" badge over the phone's call screen
+ *  - idle: every answered call becomes a pending import; the Flutter side then picks up
+ *    the file the phone's call recorder saved (RecordingFinder) and encrypts it.
+ *    When Android did not deliver these events (app stopped by the phone), the sweep in
+ *    RecordingFinder still picks up new recorder files the next time the app runs.
  */
 class CallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -44,7 +45,8 @@ internal object CallTracker {
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 if (cur == null) {
-                    CallStore.begin(ctx, CallStore.Current("incoming", number, now, keep = false, answered = false))
+                    // Every call the phone records is kept (the agency wants all calls).
+                    CallStore.begin(ctx, CallStore.Current("incoming", number, now, keep = true, answered = false))
                 } else if (cur.number == null && number != null) {
                     CallStore.save(ctx, cur.copy(number = number))
                 }
@@ -52,11 +54,11 @@ internal object CallTracker {
             }
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (cur == null) {
-                    // Calls placed from the in-app dialer are recorded automatically.
+                    // Outgoing call (from the in-app dialer or the phone's own).
                     val expected = CallStore.takeExpectedOutgoing(ctx)
                     CallStore.begin(
                         ctx,
-                        CallStore.Current("outgoing", expected ?: number, now, keep = expected != null, answered = true),
+                        CallStore.Current("outgoing", expected ?: number, now, keep = true, answered = true),
                     )
                 } else if (!cur.answered) {
                     CallStore.save(ctx, cur.copy(answered = true, startedAt = now, number = cur.number ?: number))
@@ -104,6 +106,8 @@ internal object CallStore {
     private const val PENDING_MAX = 50
     private const val EXPECT_WINDOW_MS = 60_000L
     private const val EVENTS_MAX = 40
+    private const val STALE_CALL_MS = 4 * 3_600_000L
+    private const val IMPORTED_MAX = 500
 
     data class Current(
         val direction: String,
@@ -123,6 +127,12 @@ internal object CallStore {
     fun current(c: Context): Current? {
         val p = prefs(c)
         if (!p.contains("cur_start")) return null
+        // A call whose end Android never reported (app stopped mid-call) must not block
+        // later calls or the recorder-file sweep forever.
+        if (System.currentTimeMillis() - p.getLong("cur_start", 0) > STALE_CALL_MS) {
+            clearCurrent(c)
+            return null
+        }
         return Current(
             direction = p.getString("cur_dir", "incoming") ?: "incoming",
             number = p.getString("cur_number", null),
@@ -207,6 +217,16 @@ internal object CallStore {
     }
 
     fun setImportedIds(c: Context, ids: List<Long>) {
-        prefs(c).edit().putString("imported", JSONArray(ids.takeLast(200)).toString()).commit()
+        prefs(c).edit().putString("imported", JSONArray(ids.takeLast(IMPORTED_MAX)).toString()).commit()
+    }
+
+    /**
+     * Unix seconds from which new recorder files are imported automatically: the first time
+     * this runs (after install or update), so older recordings are only added by hand.
+     */
+    fun autoSince(c: Context): Long {
+        val p = prefs(c)
+        if (!p.contains("auto_since")) p.edit().putLong("auto_since", System.currentTimeMillis() / 1000).commit()
+        return p.getLong("auto_since", 0)
     }
 }

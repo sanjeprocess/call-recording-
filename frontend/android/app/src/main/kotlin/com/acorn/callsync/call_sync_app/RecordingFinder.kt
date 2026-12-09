@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.media.AudioManager
 import android.os.Build
 import android.provider.CallLog
 import android.provider.MediaStore
@@ -31,6 +32,10 @@ internal object RecordingFinder {
     private const val RECENT_DAYS = 7L
     private const val RECENT_MAX = 50
 
+    /** The sweep only looks this far back, and imports at most this many files per pass. */
+    private const val SWEEP_MAX_AGE_S = 2 * 86_400L
+    private const val SWEEP_MAX = 20
+
     private class Match(
         val id: Long,
         val mime: String,
@@ -54,6 +59,13 @@ internal object RecordingFinder {
     // ---------------------------------------------------------------- automatic
 
     fun collect(ctx: Context): List<Map<String, Any?>> {
+        val out = collectPending(ctx).toMutableList()
+        out.addAll(sweep(ctx))
+        return out
+    }
+
+    /** Kept calls the receiver reported: the recorder file closest to each call. */
+    private fun collectPending(ctx: Context): List<Map<String, Any?>> {
         val pending = CallStore.pending(ctx)
         if (pending.length() == 0) return emptyList()
         val imported = CallStore.importedIds(ctx)
@@ -81,12 +93,44 @@ internal object RecordingFinder {
             } else if (now - end < GIVE_UP_MS) {
                 stillPending.put(e)
             } else {
-                CallStore.note(ctx, "gave up: no recorder file for a kept call (is the phone's auto-record on?)")
+                CallStore.note(ctx, "stopped matching a call: its file was auto-added, or the phone's auto-record is off")
             }
         }
         CallStore.setImportedIds(ctx, imported)
         CallStore.setPending(ctx, stillPending)
         return out
+    }
+
+    /**
+     * Every new recorder file since auto-import started, even for calls Android did not
+     * report to the app (phones that stop background apps). Never during a call, so a file
+     * the recorder is still writing is not picked up half-way.
+     */
+    private fun sweep(ctx: Context): List<Map<String, Any?>> {
+        if (!canReadAudio(ctx) || CallStore.current(ctx) != null || inCall(ctx)) return emptyList()
+        val since = maxOf(CallStore.autoSince(ctx), System.currentTimeMillis() / 1000 - SWEEP_MAX_AGE_S)
+        val imported = CallStore.importedIds(ctx)
+        val found = mutableListOf<Match>()
+        query(ctx, since, null) { m -> if (m.id !in imported && found.size < SWEEP_MAX) found.add(m) }
+        if (found.isEmpty()) return emptyList()
+        val out = mutableListOf<Map<String, Any?>>()
+        for (m in found) {
+            val copied = runCatching { copy(ctx, m) }
+                .onFailure { CallStore.note(ctx, "auto-add copy failed: ${it.javaClass.simpleName}") }
+                .getOrNull() ?: continue
+            imported.add(m.id)
+            val addedMs = m.addedS * 1000
+            val log = callLogNear(ctx, addedMs, addedMs)
+            out.add(result(copied, m, log?.second ?: "incoming", addedMs, m.durationMs, numberFromFolder(m) ?: log?.first))
+        }
+        CallStore.setImportedIds(ctx, imported)
+        CallStore.note(ctx, "auto-added ${out.size} new phone recording(s)")
+        return out
+    }
+
+    private fun inCall(ctx: Context): Boolean {
+        val mode = ctx.getSystemService(AudioManager::class.java)?.mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
     }
 
     private fun find(ctx: Context, startMs: Long, endMs: Long, imported: List<Long>): Match? {

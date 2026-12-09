@@ -85,7 +85,7 @@ class _Empty extends StatelessWidget {
           Text('No recorded calls yet', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
           const Text(
-            'Calls you make from the Dialer tab, and incoming calls you choose to record, appear here and upload automatically.',
+            "Every call your phone's call recorder records appears here and uploads automatically.",
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),

@@ -102,8 +102,8 @@ class PermissionsView extends ConsumerWidget {
                   reason(
                     Icons.call_received,
                     'Customer calls',
-                    'When a customer calls, a Record button floats over the call screen, '
-                        'even when the app is closed. Next, allow "Display over other apps".',
+                    'The app follows your calls, even when it is closed, and shows a small '
+                        '"Recording" badge on the call screen. Next, allow "Display over other apps".',
                   ),
                   reason(
                     Icons.contact_phone_outlined,
@@ -113,8 +113,8 @@ class PermissionsView extends ConsumerWidget {
                   reason(
                     Icons.graphic_eq,
                     'Call recordings',
-                    "Your phone's call recorder makes the audio file; the app picks it up "
-                        'only for calls you record.',
+                    "Your phone's call recorder makes the audio file; the app picks up every "
+                        'call it records and uploads it.',
                   ),
                   reason(
                     Icons.lock_outline,
