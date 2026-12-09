@@ -57,7 +57,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Call Sync',
+                      'Call Recorder',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineMedium,
                     ),

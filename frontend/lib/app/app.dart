@@ -15,7 +15,7 @@ class CallSyncApp extends ConsumerWidget {
     final wrap = ref.watch(appWrapperProvider);
     return MaterialApp.router(
       builder: wrap == null ? null : (context, child) => wrap(child ?? const SizedBox.shrink()),
-      title: 'Call Sync',
+      title: 'Call Recorder',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),

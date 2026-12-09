@@ -41,7 +41,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(20, 10);
   Win32Window::Size size(width, height);
-  if (!window.Create(L"Call Sync - phone test", origin, size)) {
+  if (!window.Create(L"Call Recorder - phone test", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

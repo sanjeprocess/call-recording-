@@ -39,11 +39,11 @@ android {
         create("dev") {
             dimension = "env"
             applicationIdSuffix = ".dev"
-            resValue("string", "app_name", "Call Sync DEV")
+            resValue("string", "app_name", "Call Recorder")
         }
         create("prod") {
             dimension = "env"
-            resValue("string", "app_name", "Call Sync")
+            resValue("string", "app_name", "Call Recorder")
         }
     }
 
