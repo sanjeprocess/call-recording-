@@ -127,6 +127,7 @@ class CallService : Service() {
 
         /** Starts the service (from the visible app); it also restarts after a reboot. */
         fun start(ctx: Context) {
+            if (!CallStore.signedIn(ctx)) return
             if (ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", true).apply()
             runCatching {
@@ -136,6 +137,12 @@ class CallService : Service() {
         }
 
         fun wasOn(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", false)
+
+        /** Signed out: stop following calls and remove the permanent notification. */
+        fun stop(ctx: Context) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", false).apply()
+            runCatching { ctx.stopService(Intent(ctx, CallService::class.java)) }
+        }
     }
 }
 
@@ -143,6 +150,6 @@ class CallService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (CallService.wasOn(context)) CallService.start(context.applicationContext)
+        if (CallService.wasOn(context) && CallStore.signedIn(context)) CallService.start(context.applicationContext)
     }
 }

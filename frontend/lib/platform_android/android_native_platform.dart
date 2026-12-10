@@ -119,6 +119,10 @@ class AndroidNativePlatform with WidgetsBindingObserver implements NativePlatfor
   }
 
   @override
+  Future<void> setSignedIn(bool signedIn) =>
+      _methods.invokeMethod<void>('setSignedIn', {'on': signedIn});
+
+  @override
   Future<String> deviceModel() async =>
       (await _methods.invokeMethod<String>('deviceModel')) ?? 'Android phone';
 

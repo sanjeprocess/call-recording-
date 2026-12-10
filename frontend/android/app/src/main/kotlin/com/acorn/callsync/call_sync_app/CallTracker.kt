@@ -35,6 +35,13 @@ internal object CallTracker {
     const val TAG = "CallSync"
 
     fun onState(ctx: Context, state: String, number: String?) {
+        // Signed out: the app does nothing on calls (no button, no pop-up, nothing kept).
+        if (!CallStore.signedIn(ctx)) {
+            CallOverlay.hide(ctx)
+            CallNotice.callEnded(ctx)
+            if (CallStore.current(ctx) != null) CallStore.clearCurrent(ctx)
+            return
+        }
         val now = System.currentTimeMillis()
         val cur = CallStore.current(ctx)
         // Repeated "idle" (the service and the broadcast both report it, and the service
@@ -150,6 +157,29 @@ internal object CallStore {
     }
 
     fun begin(c: Context, cur: Current) = save(c, cur)
+
+    /**
+     * Whether someone is signed in to the app (set by the Flutter side). Missing = true, so an
+     * update keeps following calls until the app next opens and reports its real state.
+     */
+    fun signedIn(c: Context): Boolean = prefs(c).getBoolean("signed_in", true)
+
+    /**
+     * Sign-out forgets the current and waiting calls. Signing in again starts automatic
+     * import from that moment: calls made while signed out are never uploaded by themselves.
+     */
+    fun setSignedIn(c: Context, on: Boolean) {
+        val p = prefs(c)
+        val was = p.getBoolean("signed_in", true) && p.contains("signed_in")
+        val e = p.edit().putBoolean("signed_in", on)
+        if (!on) {
+            e.remove("cur_dir").remove("cur_number").remove("cur_start")
+                .remove("cur_keep").remove("cur_answered").putString("pending", "[]")
+        } else if (!was && p.contains("signed_in")) {
+            e.putLong("auto_since", System.currentTimeMillis() / 1000)
+        }
+        e.commit()
+    }
 
     // commit(), not apply(): the receiver's process may be stopped right after onReceive.
     fun save(c: Context, cur: Current) {

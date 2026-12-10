@@ -139,4 +139,8 @@ abstract interface class NativePlatform {
 
   /// Permissions and recent call events, or null where the platform has none.
   Future<RecordingCheck?> recordingCheck();
+
+  /// Signed in or out. Signed out, the phone ignores calls: no Record button, no pop-ups,
+  /// nothing kept, and the background service stops.
+  Future<void> setSignedIn(bool signedIn);
 }

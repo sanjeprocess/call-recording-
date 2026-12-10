@@ -48,6 +48,8 @@ void main() {
   testWidgets('login validates input, then shows the approval screen for a new phone', (t) async {
     await pumpApp(t);
     expect(find.text('Sign in with your work account'), findsOneWidget);
+    // Signed out: the phone is told to ignore calls.
+    expect(testPlatformOf(s).signedIn, isFalse);
 
     await t.tap(find.byKey(const Key('signIn')));
     await t.pump();
@@ -69,6 +71,16 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Recorded calls'), findsOneWidget);
     expect(find.text('No recorded calls yet'), findsOneWidget);
+    expect(testPlatformOf(s).signedIn, isTrue);
+
+    // Sign out: calls are ignored again.
+    await t.tap(find.byKey(const Key('tabSettings')));
+    await t.pump();
+    await t.tap(find.text('Sign out'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Sign in with your work account'), findsOneWidget);
+    expect(testPlatformOf(s).signedIn, isFalse);
     await stop(t);
   });
 

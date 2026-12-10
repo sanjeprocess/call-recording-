@@ -110,6 +110,18 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "setSignedIn" -> {
+                    val on = call.argument<Boolean>("on") == true
+                    CallStore.setSignedIn(applicationContext, on)
+                    if (on) {
+                        CallService.start(applicationContext)
+                    } else {
+                        CallService.stop(applicationContext)
+                        CallOverlay.hide(applicationContext)
+                        CallNotice.callEnded(applicationContext)
+                    }
+                    result.success(null)
+                }
                 "recordingCheck" -> worker.execute {
                     val check = runCatching { RecordingFinder.check(applicationContext) }.getOrElse { emptyMap() }
                     main.post { result.success(check) }

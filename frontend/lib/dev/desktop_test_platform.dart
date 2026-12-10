@@ -139,6 +139,12 @@ class DesktopTestPlatform implements NativePlatform {
 
   @override
   Future<RecordingCheck?> recordingCheck() async => null;
+
+  /// Signed-in state as last reported (tests check it).
+  bool? signedIn;
+
+  @override
+  Future<void> setSignedIn(bool signedIn) async => this.signedIn = signedIn;
 }
 
 class _Call {
